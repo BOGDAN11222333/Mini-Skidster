@@ -2,36 +2,16 @@
 
 #include <Arduino.h>
 
-// Parsed command types. These describe requests only; they do not activate hardware.
-enum class CommandType {
-  PING,
-  ECHO,
-  DRIVE,
-  ARM,
-  BUCKET,
-  STOP,
-  STATUS
-};
+class CommandProcessor;
 
-struct ParsedCommand {
-  CommandType type = CommandType::PING;
-  int value1 = 0;
-  int value2 = 0;
-  String text;
-};
-
-enum class ProtocolResult {
-  SUCCESS,
-  UNKNOWN_COMMAND,
-  INVALID_FORMAT,
-  INVALID_PARAMETER
-};
-
-// Validates a complete angle-bracket command and extracts its parameters.
+// Reassembles BLE chunks into complete <...> frames, then forwards the
+// unframed command payload to the command processor.
 class Protocol {
 public:
-  ProtocolResult parseCommand(const String& framedCommand, ParsedCommand& parsed) const;
+  using ResponseHandler = void (*)(const String& response);
 
-private:
-  bool parseInteger(const String& value, int& result) const;
+  static void processIncoming(const String& chunk,
+                              CommandProcessor& commandProcessor,
+                              ResponseHandler responseHandler);
+  static void reset();
 };

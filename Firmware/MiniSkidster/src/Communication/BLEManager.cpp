@@ -5,6 +5,7 @@
 #include <BLEUtils.h>
 
 #include "CommandProcessor.h"
+#include "Protocol.h"
 #include "WiFiManager.h"
 #include "../Config/Config.h"
 
@@ -17,7 +18,6 @@ bool g_ssidReceived = false;
 bool g_passwordReceived = false;
 
 BLECharacteristic* g_txCharacteristic = nullptr;
-String g_rxBuffer;
 
 CommandProcessor g_commandProcessor;
 WiFiManager* g_wifiManager = nullptr;
@@ -28,6 +28,7 @@ void sendBLEResponse(const String& payload) {
     return;
   }
 
+  // Keep the existing MIT App Inventor receive framing unchanged.
   const String message = "@B" + payload + "@E";
   const size_t chunkSize = 20;
 
@@ -48,14 +49,14 @@ void sendBLEResponse(const String& payload) {
 
 class MiniSkidsterServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer* server) override {
-    g_rxBuffer = "";
+    Protocol::reset();
     g_bleConnected = true;
     Serial.println("[BLE] Phone connected.");
   }
 
   void onDisconnect(BLEServer* server) override {
     g_bleConnected = false;
-    g_rxBuffer = "";
+    Protocol::reset();
     Serial.println("[BLE] Phone disconnected.");
     Serial.println("[BLE] Restarting advertising...");
     BLEDevice::startAdvertising();
@@ -101,69 +102,12 @@ class BLECommandCallbacks : public BLECharacteristicCallbacks {
       return;
     }
 
-    // Log receipt without printing payload bytes (which may contain a Wi-Fi password).
     Serial.print("[BLE] RX write received. Bytes: ");
     Serial.println(chunk.length());
 
-    g_rxBuffer += chunk;
-
-    if (g_rxBuffer.length() > 512) {
-      Serial.println("[BLE] RX buffer overflow; clearing incomplete command.");
-      g_rxBuffer = "";
-      return;
-    }
-
-    int start = g_rxBuffer.indexOf('<');
-    int end = g_rxBuffer.indexOf('>', start + 1);
-
-    while (start >= 0 && end > start) {
-      const String command = g_rxBuffer.substring(start, end + 1);
-      if (command.startsWith("<WIFI_CONNECT:")) {
-        Serial.println("[BLE] Command received: <WIFI_CONNECT:[credentials hidden]>");
-      } else {
-        Serial.print("[BLE] Command received: ");
-        Serial.println(command);
-      }
-
-      String response;
-
-      // Preserve the exact provisioning commands already used by the app.
-      if (command == "<SCAN_WIFI>") {
-        response = g_wifiManager != nullptr
-                       ? g_wifiManager->requestScan()
-                       : "ERROR|WIFI_MANAGER_UNAVAILABLE";
-      } else if (command.startsWith("<WIFI_CONNECT:") &&
-                 command.endsWith(">")) {
-        const String credentials =
-            command.substring(String("<WIFI_CONNECT:").length(),
-                              command.length() - 1);
-        const int separator = credentials.indexOf(',');
-
-        if (separator <= 0) {
-          response = "ERROR|INVALID_WIFI_CREDENTIALS";
-        } else if (g_wifiManager == nullptr) {
-          response = "ERROR|WIFI_MANAGER_UNAVAILABLE";
-        } else {
-          const String ssid = credentials.substring(0, separator);
-          const String password = credentials.substring(separator + 1);
-          response = g_wifiManager->requestConnection(ssid, password);
-        }
-      } else {
-        response = g_commandProcessor.processCommand(command);
-      }
-
-      Serial.print("[BLE] Command response: ");
-      Serial.println(response);
-      sendBLEResponse(response);
-
-      g_rxBuffer.remove(0, end + 1);
-      start = g_rxBuffer.indexOf('<');
-      end = g_rxBuffer.indexOf('>', start + 1);
-    }
-
-    if (start > 0) {
-      g_rxBuffer.remove(0, start);
-    }
+    // BLE is transport only. Protocol reassembles chunks and forwards each
+    // complete, unframed command to CommandProcessor.
+    Protocol::processIncoming(chunk, g_commandProcessor, sendBLEResponse);
   }
 };
 
@@ -171,6 +115,7 @@ class BLECommandCallbacks : public BLECharacteristicCallbacks {
 
 void BLEManager::setWiFiManager(WiFiManager* manager) {
   g_wifiManager = manager;
+  g_commandProcessor.setWiFiManager(manager);
 }
 
 bool BLEManager::begin() {
@@ -255,6 +200,7 @@ bool BLEManager::begin() {
   Serial.println("[BLE]   0004 - Legacy Wi-Fi password (WRITE)");
   Serial.println("[BLE]   0005 - Command RX (WRITE)");
   Serial.println("[BLE]   0006 - Response TX (READ/NOTIFY)");
+  Serial.println("[BLE] Command format: <COMMAND:DATA>");
   Serial.println("[BLE] App provisioning commands: <SCAN_WIFI>, <WIFI_CONNECT:ssid,password>");
   Serial.println("[BLE] Advertising: active");
   Serial.println("[BLE] Waiting for phone connection...");
