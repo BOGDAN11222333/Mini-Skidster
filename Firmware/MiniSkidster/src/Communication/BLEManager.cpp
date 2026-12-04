@@ -18,8 +18,7 @@ bool g_ssidReceived = false;
 bool g_passwordReceived = false;
 
 BLECharacteristic* g_txCharacteristic = nullptr;
-
-CommandProcessor g_commandProcessor;
+CommandProcessor* g_commandProcessor = nullptr;
 WiFiManager* g_wifiManager = nullptr;
 
 void sendBLEResponse(const String& payload) {
@@ -98,24 +97,28 @@ private:
 class BLECommandCallbacks : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic* characteristic) override {
     const String chunk = characteristic->getValue();
-    if (chunk.isEmpty()) {
+    if (chunk.isEmpty() || g_commandProcessor == nullptr) {
       return;
     }
 
     Serial.print("[BLE] RX write received. Bytes: ");
     Serial.println(chunk.length());
 
-    // BLE is transport only. Protocol reassembles chunks and forwards each
-    // complete, unframed command to CommandProcessor.
-    Protocol::processIncoming(chunk, g_commandProcessor, sendBLEResponse);
+    // BLE retains the existing framed provisioning protocol.
+    Protocol::processIncoming(chunk, *g_commandProcessor, sendBLEResponse);
   }
 };
 
 }  // namespace
 
+BLEManager::BLEManager(CommandProcessor& commandProcessor)
+    : commandProcessor_(commandProcessor) {
+  g_commandProcessor = &commandProcessor_;
+}
+
 void BLEManager::setWiFiManager(WiFiManager* manager) {
   g_wifiManager = manager;
-  g_commandProcessor.setWiFiManager(manager);
+  commandProcessor_.setWiFiManager(manager);
 }
 
 bool BLEManager::begin() {
@@ -198,10 +201,9 @@ bool BLEManager::begin() {
   Serial.println("[BLE]   0002 - Device information (READ)");
   Serial.println("[BLE]   0003 - Legacy Wi-Fi SSID (WRITE)");
   Serial.println("[BLE]   0004 - Legacy Wi-Fi password (WRITE)");
-  Serial.println("[BLE]   0005 - Command RX (WRITE)");
+  Serial.println("[BLE]   0005 - Provisioning command RX (WRITE)");
   Serial.println("[BLE]   0006 - Response TX (READ/NOTIFY)");
-  Serial.println("[BLE] Command format: <COMMAND:DATA>");
-  Serial.println("[BLE] App provisioning commands: <SCAN_WIFI>, <WIFI_CONNECT:ssid,password>");
+  Serial.println("[BLE] Provisioning commands: <SCAN_WIFI>, <WIFI_CONNECT:ssid,password>");
   Serial.println("[BLE] Advertising: active");
   Serial.println("[BLE] Waiting for phone connection...");
 
