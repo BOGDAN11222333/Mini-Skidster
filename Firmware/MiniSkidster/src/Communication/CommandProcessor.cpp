@@ -6,6 +6,21 @@ void CommandProcessor::setWiFiManager(WiFiManager* manager) {
   wifiManager_ = manager;
 }
 
+String CommandProcessor::processProvisioningCommand(const String& payload) const {
+  String command = payload;
+  const int separator = command.indexOf(':');
+  if (separator >= 0) {
+    command = command.substring(0, separator);
+  }
+  command.trim();
+
+  if (command != "SCAN_WIFI" && command != "WIFI_CONNECT") {
+    return "ERROR|BLE_PROVISIONING_ONLY";
+  }
+
+  return processCommand(payload);
+}
+
 String CommandProcessor::processCommand(const String& payload) const {
   String command = payload;
   String data;
@@ -78,8 +93,6 @@ String CommandProcessor::processCommand(const String& payload) const {
     int rightSpeed = 0;
 
     if (comma < 0) {
-      // Backward-compatible single-speed command: both sides receive the
-      // same value, e.g. <DRIVE:-50>.
       if (!parseInteger(data, leftSpeed)) {
         return "ERROR|INVALID_FORMAT";
       }
