@@ -19,7 +19,6 @@ bool g_passwordReceived = false;
 
 BLECharacteristic* g_txCharacteristic = nullptr;
 CommandProcessor* g_commandProcessor = nullptr;
-WiFiManager* g_wifiManager = nullptr;
 
 void sendBLEResponse(const String& payload) {
   if (!g_bleConnected || g_txCharacteristic == nullptr) {
@@ -117,7 +116,7 @@ BLEManager::BLEManager(CommandProcessor& commandProcessor)
 }
 
 void BLEManager::setWiFiManager(WiFiManager* manager) {
-  g_wifiManager = manager;
+  commandProcessor_.setWiFiManager(manager);
   commandProcessor_.setWiFiManager(manager);
 }
 
