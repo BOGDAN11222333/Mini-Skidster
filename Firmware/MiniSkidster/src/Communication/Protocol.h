@@ -5,7 +5,7 @@
 class CommandProcessor;
 
 // Reassembles BLE chunks into complete <...> frames, then forwards the
-// unframed command payload to the command processor.
+// unframed provisioning payload to the command processor.
 class Protocol {
 public:
   using ResponseHandler = void (*)(const String& response);
