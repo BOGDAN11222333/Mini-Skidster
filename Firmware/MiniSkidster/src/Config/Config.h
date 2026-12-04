@@ -5,10 +5,10 @@
 // -----------------------------------------------------------------------------
 // MiniSkidster firmware configuration
 // Board: ESP32-C3 Super Mini
-// Development stage: 2.1 - OLIVER-compatible command protocol
+// Development stage: 2.2 - Wi-Fi HTTP command transport
 // -----------------------------------------------------------------------------
 
-#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.12"
+#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.13"
 #define MINISKIDSTER_BOARD_NAME "ESP32-C3 Super Mini"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 
