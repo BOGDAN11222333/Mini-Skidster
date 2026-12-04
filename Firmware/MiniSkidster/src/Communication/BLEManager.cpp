@@ -117,7 +117,6 @@ BLEManager::BLEManager(CommandProcessor& commandProcessor)
 
 void BLEManager::setWiFiManager(WiFiManager* manager) {
   commandProcessor_.setWiFiManager(manager);
-  commandProcessor_.setWiFiManager(manager);
 }
 
 bool BLEManager::begin() {
