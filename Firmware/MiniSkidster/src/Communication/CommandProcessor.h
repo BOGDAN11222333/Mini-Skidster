@@ -11,6 +11,7 @@ class CommandProcessor {
 public:
   void setWiFiManager(WiFiManager* manager);
   String processCommand(const String& payload) const;
+  String processProvisioningCommand(const String& payload) const;
 
 private:
   WiFiManager* wifiManager_ = nullptr;
