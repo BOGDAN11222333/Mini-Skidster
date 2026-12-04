@@ -2,11 +2,14 @@
 
 #include <Arduino.h>
 
+class CommandProcessor;
 class WiFiManager;
 
-// Handles MiniSkidster BLE initialization and GATT communication endpoints.
+// Handles BLE discovery and Wi-Fi provisioning transport.
 class BLEManager {
 public:
+  explicit BLEManager(CommandProcessor& commandProcessor);
+
   bool begin();
   bool isConnected() const;
 
@@ -18,4 +21,7 @@ public:
 
   void sendTestNotification();
   void sendResponse(const String& payload);
+
+private:
+  CommandProcessor& commandProcessor_;
 };
