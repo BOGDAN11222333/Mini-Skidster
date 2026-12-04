@@ -26,19 +26,16 @@ void Protocol::processIncoming(const String& chunk,
     const int start = g_rxBuffer.indexOf('<');
 
     if (start < 0) {
-      // Discard data that cannot belong to a framed command.
       g_rxBuffer = "";
       return;
     }
 
     if (start > 0) {
-      // Discard bytes preceding the next frame.
       g_rxBuffer.remove(0, start);
     }
 
     const int end = g_rxBuffer.indexOf('>', 1);
     if (end < 0) {
-      // Keep the partial frame until the remaining BLE chunk arrives.
       return;
     }
 
@@ -47,10 +44,11 @@ void Protocol::processIncoming(const String& chunk,
     payload.trim();
 
     if (!payload.isEmpty()) {
-      Serial.print("[PROTOCOL] Frame: ");
+      Serial.print("[PROTOCOL] BLE provisioning frame: ");
       Serial.println(payload);
 
-      const String response = commandProcessor.processCommand(payload);
+      const String response =
+          commandProcessor.processProvisioningCommand(payload);
       if (!response.isEmpty() && responseHandler != nullptr) {
         responseHandler(response);
       }
