@@ -2,14 +2,19 @@
 
 #include <Arduino.h>
 
-#include "Protocol.h"
+class WiFiManager;
 
-// Interprets complete commands received by the communication layer.
-// This stage validates and describes commands; it does not control hardware.
+// Decodes OLIVER-compatible COMMAND:DATA payloads.
+// Vehicle commands are validated only at this stage; hardware outputs remain
+// inactive until the vehicle-control modules are implemented.
 class CommandProcessor {
 public:
-  String processCommand(const String& command) const;
+  void setWiFiManager(WiFiManager* manager);
+  String processCommand(const String& payload) const;
+  String processProvisioningCommand(const String& payload) const;
 
 private:
-  Protocol protocol_;
+  WiFiManager* wifiManager_ = nullptr;
+
+  bool parseInteger(const String& text, int& value) const;
 };

@@ -1,10 +1,14 @@
 #include <Arduino.h>
 #include "src/Config/Config.h"
+#include "src/Communication/CommandProcessor.h"
 #include "src/Communication/BLEManager.h"
 #include "src/Communication/WiFiManager.h"
+#include "src/Communication/HttpCommandServer.h"
 
-BLEManager bleManager;
+CommandProcessor commandProcessor;
+BLEManager bleManager(commandProcessor);
 WiFiManager wifiManager(bleManager);
+HttpCommandServer httpCommandServer(commandProcessor, wifiManager);
 
 void printStartupInformation();
 
@@ -21,6 +25,7 @@ void setup() {
   }
 
   wifiManager.begin();
+  httpCommandServer.begin();
 }
 
 void loop() {
@@ -33,8 +38,9 @@ void loop() {
   }
 
   wifiManager.update();
+  httpCommandServer.update();
 
-  delay(10);
+  delay(2);
 }
 
 void printStartupInformation() {
@@ -51,9 +57,9 @@ void printStartupInformation() {
   Serial.print(F("CPU frequency: "));
   Serial.print(ESP.getCpuFreqMHz());
   Serial.println(F(" MHz"));
-  Serial.println(F("Stage: 2.0 - BLE Wi-Fi provisioning"));
-  Serial.println(F("Wi-Fi flow: scan, select, provide credentials, connect"));
-  Serial.println(F("HTTP server: not implemented"));
+  Serial.println(F("Stage: 2.2 - Wi-Fi HTTP command transport"));
+  Serial.println(F("BLE: discovery and Wi-Fi provisioning"));
+  Serial.println(F("Wi-Fi: HTTP POST /command, GET /status"));
   Serial.println(F("Motor/servo outputs: not initialized"));
   Serial.println(F("Vehicle command parsing: validation only"));
   Serial.println(F("System startup complete."));
