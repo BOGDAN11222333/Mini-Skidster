@@ -11,7 +11,7 @@ Firmware for the MiniSkidster RC skid-steer vehicle, based on the ESP32-C3 Super
 
 ## Current development stage
 
-**Stage 2.2 – Wi-Fi HTTP command transport (development build 1.0.0-dev.13)**
+**Stage 2.2 – Wi-Fi HTTP command transport (development build 1.0.0-dev.14)**
 
 The communication architecture follows the proven OLIVER separation:
 
@@ -56,7 +56,7 @@ A command validation error is returned as HTTP 400. A valid parsed command is re
 - Method: `GET`
 - Returns plain text containing Wi-Fi state, IP address, RSSI and firmware version.
 
-The server starts only after Wi-Fi connects and stops when the station disconnects.
+The server starts only after Wi-Fi connects and stops when the station disconnects. A new BLE `SCAN_WIFI` request now cancels any current connection or pending retry, disconnects the station without erasing saved credentials, and starts a fresh asynchronous scan. The app receives `WIFI_DISCONNECTED` followed by the normal `WIFI_LIST_START`, network entries, and `WIFI_LIST_END` messages.
 
 ## BLE Wi-Fi provisioning
 
