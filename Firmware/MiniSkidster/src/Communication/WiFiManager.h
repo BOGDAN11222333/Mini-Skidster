@@ -41,6 +41,7 @@ private:
   unsigned long stateStartedAt_ = 0;
   uint8_t retryCount_ = 0;
   bool connectionRequested_ = false;
+  bool scanRestartPending_ = false;
   String ssid_;
   String password_;
 
