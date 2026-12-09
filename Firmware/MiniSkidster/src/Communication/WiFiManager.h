@@ -21,6 +21,7 @@ public:
 private:
   enum class State {
     WAITING_FOR_REQUEST,
+    SCAN_REQUESTED,
     SCANNING,
     CONNECTING,
     CONNECTED,
@@ -28,6 +29,7 @@ private:
     FAILED
   };
 
+  void startScan();
   void updateScan();
   void reportScanResults(int16_t networkCount);
   void startConnection(bool isRetry);
