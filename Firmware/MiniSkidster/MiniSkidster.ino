@@ -26,6 +26,9 @@ void setup() {
 
   wifiManager.begin();
   httpCommandServer.begin();
+
+  // MotorDriver/VehicleControl intentionally have no hardware begin() call.
+  // GPIO and PWM remain untouched until the motor wiring is ready.
 }
 
 void loop() {
@@ -57,11 +60,12 @@ void printStartupInformation() {
   Serial.print(F("CPU frequency: "));
   Serial.print(ESP.getCpuFreqMHz());
   Serial.println(F(" MHz"));
-  Serial.println(F("Stage: 2.2 - Wi-Fi HTTP command transport"));
+  Serial.println(F("Stage: 2.3 - software-only dual motor control"));
   Serial.println(F("BLE: discovery and Wi-Fi provisioning"));
   Serial.println(F("Wi-Fi: HTTP POST /command, GET /status"));
-  Serial.println(F("Motor/servo outputs: not initialized"));
-  Serial.println(F("Vehicle command parsing: validation only"));
+  Serial.println(F("Motor GPIO/PWM: NOT initialized"));
+  Serial.println(F("Motor commands: software output state only"));
+  Serial.println(F("Servo outputs: not initialized"));
   Serial.println(F("System startup complete."));
   Serial.println(F("========================================"));
 }
