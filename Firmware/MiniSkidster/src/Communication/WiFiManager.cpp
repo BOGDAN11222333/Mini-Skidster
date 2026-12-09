@@ -22,26 +22,14 @@ void WiFiManager::begin() {
 }
 
 String WiFiManager::requestScan() {
-  if (state_ != State::WAITING_FOR_REQUEST && state_ != State::FAILED) {
-    return "WIFI_SCAN_BUSY";
-  }
-
-  if (WiFi.status() == WL_CONNECTED) {
-    return "WIFI_SCAN_UNAVAILABLE|ALREADY_CONNECTED";
-  }
-
-  WiFi.scanDelete();
-  const int16_t result = WiFi.scanNetworks(true, false);
-
-  if (result == WIFI_SCAN_FAILED) {
-    Serial.println("[WIFI] Could not start asynchronous scan.");
-    return "WIFI_SCAN_FAILED";
-  }
-
-  state_ = State::SCANNING;
+  // A new scan request always takes priority over an existing connection,
+  // connection attempt, or scheduled automatic retry.
+  connectionRequested_ = false;
+  retryCount_ = 0;
+  state_ = State::SCAN_REQUESTED;
   stateStartedAt_ = millis();
 
-  Serial.println("[WIFI] Asynchronous network scan started.");
+  Serial.println("[WIFI] Fresh scan requested; current connection/retry will be cancelled.");
   return "WIFI_SCAN_STARTED";
 }
 
@@ -75,6 +63,10 @@ void WiFiManager::update() {
       }
       break;
 
+    case State::SCAN_REQUESTED:
+      startScan();
+      break;
+
     case State::SCANNING:
       updateScan();
       break;
@@ -105,6 +97,29 @@ void WiFiManager::update() {
       // A new explicit WIFI_CONNECT command can start another attempt.
       break;
   }
+}
+
+void WiFiManager::startScan() {
+  // Stop station activity without erasing saved credentials from NVS.
+  WiFi.disconnect(false, false);
+  WiFi.scanDelete();
+
+  // Inform the app that the previous Wi-Fi session is no longer active.
+  bleManager_.sendResponse("<WIFI_DISCONNECTED>");
+
+  const int16_t result = WiFi.scanNetworks(true, false);
+  if (result == WIFI_SCAN_FAILED) {
+    Serial.println("[WIFI] Could not start asynchronous scan.");
+    bleManager_.sendResponse("<WIFI_LIST_START>");
+    bleManager_.sendResponse("<WIFI_LIST_END>");
+    state_ = State::WAITING_FOR_REQUEST;
+    return;
+  }
+
+  state_ = State::SCANNING;
+  stateStartedAt_ = millis();
+
+  Serial.println("[WIFI] Previous connection stopped. Fresh asynchronous scan started.");
 }
 
 void WiFiManager::updateScan() {
