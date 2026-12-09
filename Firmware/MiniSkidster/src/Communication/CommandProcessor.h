@@ -2,19 +2,21 @@
 
 #include <Arduino.h>
 
+#include "../Vehicle/VehicleControl.h"
+
 class WiFiManager;
 
-// Decodes OLIVER-compatible COMMAND:DATA payloads.
-// Vehicle commands are validated only at this stage; hardware outputs remain
-// inactive until the vehicle-control modules are implemented.
+// Decodes OLIVER-compatible COMMAND:DATA payloads and dispatches validated
+// vehicle commands. The vehicle layer currently updates software states only.
 class CommandProcessor {
 public:
   void setWiFiManager(WiFiManager* manager);
-  String processCommand(const String& payload) const;
-  String processProvisioningCommand(const String& payload) const;
+  String processCommand(const String& payload);
+  String processProvisioningCommand(const String& payload);
 
 private:
   WiFiManager* wifiManager_ = nullptr;
+  VehicleControl vehicleControl_;
 
   bool parseInteger(const String& text, int& value) const;
 };
