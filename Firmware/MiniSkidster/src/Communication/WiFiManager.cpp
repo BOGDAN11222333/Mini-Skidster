@@ -26,7 +26,15 @@ String WiFiManager::requestScan() {
   // connection attempt, or scheduled automatic retry.
   connectionRequested_ = false;
   retryCount_ = 0;
-  state_ = State::SCAN_REQUESTED;
+
+  // If a scan is already running, let it finish before starting its replacement.
+  // This avoids asking the ESP32 Wi-Fi driver to run two scans simultaneously.
+  if (state_ == State::SCANNING) {
+    scanRestartPending_ = true;
+  } else {
+    scanRestartPending_ = false;
+    state_ = State::SCAN_REQUESTED;
+  }
   stateStartedAt_ = millis();
 
   Serial.println("[WIFI] Fresh scan requested; current connection/retry will be cancelled.");
@@ -134,7 +142,20 @@ void WiFiManager::updateScan() {
     bleManager_.sendResponse("<WIFI_LIST_START>");
     bleManager_.sendResponse("<WIFI_LIST_END>");
     WiFi.scanDelete();
-    state_ = State::WAITING_FOR_REQUEST;
+    if (scanRestartPending_) {
+      scanRestartPending_ = false;
+      state_ = State::SCAN_REQUESTED;
+    } else {
+      state_ = State::WAITING_FOR_REQUEST;
+    }
+    return;
+  }
+
+  if (scanRestartPending_) {
+    Serial.println("[WIFI] Discarding previous scan results; restarting requested scan.");
+    WiFi.scanDelete();
+    scanRestartPending_ = false;
+    state_ = State::SCAN_REQUESTED;
     return;
   }
 
