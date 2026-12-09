@@ -6,7 +6,7 @@ void CommandProcessor::setWiFiManager(WiFiManager* manager) {
   wifiManager_ = manager;
 }
 
-String CommandProcessor::processProvisioningCommand(const String& payload) const {
+String CommandProcessor::processProvisioningCommand(const String& payload) {
   String command = payload;
   const int separator = command.indexOf(':');
   if (separator >= 0) {
@@ -21,10 +21,9 @@ String CommandProcessor::processProvisioningCommand(const String& payload) const
   return processCommand(payload);
 }
 
-String CommandProcessor::processCommand(const String& payload) const {
+String CommandProcessor::processCommand(const String& payload) {
   String command = payload;
   String data;
-
   command.trim();
 
   // Match OLIVER: split once at the first colon into COMMAND and DATA.
@@ -50,7 +49,11 @@ String CommandProcessor::processCommand(const String& payload) const {
   }
 
   if (command == "STOP") {
-    return data.isEmpty() ? "PARSED|STOP" : "ERROR|INVALID_FORMAT";
+    if (!data.isEmpty()) {
+      return "ERROR|INVALID_FORMAT";
+    }
+    vehicleControl_.stop();
+    return "PARSED|STOP";
   }
 
   if (command == "STATUS") {
@@ -115,7 +118,7 @@ String CommandProcessor::processCommand(const String& payload) const {
       return "ERROR|INVALID_PARAMETER";
     }
 
-    // Parsing/validation only. No motor outputs are activated in this stage.
+    vehicleControl_.setDriveSpeeds(leftSpeed, rightSpeed);
     return "PARSED|DRIVE|" + String(leftSpeed) + "|" + String(rightSpeed);
   }
 
@@ -128,7 +131,7 @@ String CommandProcessor::processCommand(const String& payload) const {
       return "ERROR|INVALID_PARAMETER";
     }
 
-    // Parsing/validation only. No servo outputs are activated in this stage.
+    // Servo commands remain validation-only until their modules are added.
     return "PARSED|" + command + "|" + String(angle);
   }
 

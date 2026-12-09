@@ -11,21 +11,20 @@ Firmware for the MiniSkidster RC skid-steer vehicle, based on the ESP32-C3 Super
 
 ## Current development stage
 
-**Stage 2.2 – Wi-Fi HTTP command transport (development build 1.0.0-dev.13)**
+**Stage 2.3 – Software-only dual motor control (development build 1.0.0-dev.15)**
 
-The communication architecture follows the proven OLIVER separation:
+Communication remains unchanged:
 
 1. **BLEManager** handles BLE discovery, Wi-Fi scanning/provisioning commands and BLE notifications.
-2. **WiFiManager** handles station connection, asynchronous scanning and reconnection.
+2. **WiFiManager** handles station connection and asynchronous scanning.
 3. **HttpCommandServer** exposes the HTTP API used by the MIT App Inventor Wi-Fi control screen.
-4. **CommandProcessor** is shared by the communication layers and performs the existing OLIVER-style COMMAND:DATA parsing and validation.
-5. Vehicle modules will receive validated command/data pairs when motor and servo control is implemented.
+4. **CommandProcessor** performs OLIVER-style COMMAND:DATA parsing and dispatches validated vehicle commands.
+5. **VehicleControl** coordinates left and right drive channels.
+6. **MotorDriver** calculates the requested DRV8833 channel direction and PWM values.
 
-BLE is used to discover the device and provision Wi-Fi. Vehicle commands from the MIT app's Wi-Fi control screen use HTTP over the local Wi-Fi network.
+BLE is used for discovery and Wi-Fi provisioning. Vehicle commands from the MIT app use HTTP over the local Wi-Fi network.
 
-## HTTP API (vehicle-control transport)
-
-The endpoint and frame format match the existing MIT App Inventor project. No app-side URL or command-format change is intended.
+## HTTP API
 
 ### POST /command
 
@@ -34,21 +33,20 @@ The endpoint and frame format match the existing MIT App Inventor project. No ap
 - Content-Type: `text/plain`
 - Body: one complete angle-bracket frame, for example `<DRIVE:50>`
 
-The endpoint validates the complete frame, removes the outer angle brackets, and passes the payload to the shared CommandProcessor. Malformed frames are rejected. Wi-Fi provisioning commands are not accepted over HTTP.
+The endpoint validates the complete frame, removes the outer angle brackets, and passes the payload to CommandProcessor. Malformed frames are rejected. Wi-Fi provisioning commands are not accepted over HTTP.
 
 Examples:
 
-| Request body | Current response |
+| Request body | Response |
 |---|---|
 | `<PING>` | `PONG` |
 | `<DRIVE:50>` | `PARSED|DRIVE|50|50` |
-| `<DRIVE:50,-50>` | `PARSED|DRIVE|50|-50` |
+| `<DRIVE:-50>` | `PARSED|DRIVE|-50|-50` |
+| `<DRIVE:50,-30>` | `PARSED|DRIVE|50|-30` |
+| `<DRIVE:0>` | `PARSED|DRIVE|0|0` |
 | `<ARM:90>` | `PARSED|ARM|90` |
 | `<BUCKET:120>` | `PARSED|BUCKET|120` |
 | `<STOP>` | `PARSED|STOP` |
-| `<STATUS>` | `PARSED|STATUS` |
-
-A command validation error is returned as HTTP 400. A valid parsed command is returned as HTTP 200. This is a text response; the current MIT app project does not define a Web1.GotText handler in the inspected Wi-Fi control screen.
 
 ### GET /status
 
@@ -56,62 +54,72 @@ A command validation error is returned as HTTP 400. A valid parsed command is re
 - Method: `GET`
 - Returns plain text containing Wi-Fi state, IP address, RSSI and firmware version.
 
-The server starts only after Wi-Fi connects and stops when the station disconnects.
+## Drive command interpretation
+
+The command parser splits once at the first colon, matching OLIVER's protocol convention.
+
+- `<DRIVE:50>`: left +50%, right +50%.
+- `<DRIVE:-50>`: left −50%, right −50%.
+- `<DRIVE:50,-30>`: left +50%, right −30%.
+- `<DRIVE:0>`: both sides zero.
+- `<STOP>`: both sides zero.
+
+Each side accepts a signed value from −100 to +100. A single value is applied to both sides; two comma-separated values allow independent skid-steer control.
+
+## DRV8833 software output model
+
+The current MotorDriver calculates the requested state for one DRV8833 channel:
+
+| Requested speed | Direction state | IN1 PWM | IN2 PWM |
+|---:|---|---:|---:|
+| +100% | Forward | 255 | 0 |
+| +50% | Forward | 128 | 0 |
+| 0% | Coast | 0 | 0 |
+| −50% | Reverse | 0 | 128 |
+| −100% | Reverse | 0 | 255 |
+
+PWM duty is scaled from 0–100% to 0–255. Positive speed applies PWM to IN1 with IN2 LOW; negative speed applies PWM to IN2 with IN1 LOW. Zero speed sets both inputs LOW (coast).
+
+**Important: this is not yet physical motor control.** The MotorDriver and VehicleControl currently calculate and store software output states and print them to Serial. They do not call pinMode, ledcAttach, ledcWrite, or digitalWrite. No motor GPIO or PWM is initialized, and no motor can move as a result of these commands. Servo commands remain validation-only. STOP currently updates the software state to coast; it is not yet a physical emergency stop.
 
 ## BLE Wi-Fi provisioning
 
 1. The app sends `<SCAN_WIFI>` to the BLE command RX characteristic.
 2. The ESP32 starts an asynchronous 2.4 GHz Wi-Fi scan.
-3. When the scan completes, the ESP32 sends `@B<WIFI_LIST_START>@E`, one `@B<WIFI:SSID,RSSI>@E` message per network, then `@B<WIFI_LIST_END>@E`.
-4. Select the desired SSID in the app and enter the password.
-5. The app sends `<WIFI_CONNECT:ssid,password>` through the BLE command RX characteristic.
-6. The ESP32 reports connection progress and result using the existing app response messages.
-7. Once connected, the HTTP server starts and the app can use the IP address for Wi-Fi control.
+3. The ESP32 sends `WIFI_LIST_START`, one `WIFI:ssid,rssi` per network, then `WIFI_LIST_END` using the existing `@B...@E` notification framing.
+4. Select the SSID and enter the password.
+5. The app sends `<WIFI_CONNECT:ssid,password>` through BLE.
+6. Once connected, the HTTP server starts and the app can use the IP address for Wi-Fi control.
 
-The combined credential command uses the first comma as the SSID/password separator. Passwords may contain additional commas. An SSID containing a comma is not supported by this command format.
-
-## Vehicle command protocol
-
-All application commands use complete `<COMMAND:DATA>` frames. The CommandProcessor separates the command name and data at the first colon.
-
-| Command frame | Meaning | Validation |
-|---|---|---|
-| `<PING>` | Connection test | Returns PONG |
-| `<ECHO:text>` | Echo test | Returns the supplied text |
-| `<DRIVE:50>` | Both sides forward at 50% | −100 to +100 |
-| `<DRIVE:-50>` | Both sides reverse at 50% | −100 to +100 |
-| `<DRIVE:50,-50>` | Left +50%, right −50% | Each −100 to +100 |
-| `<ARM:90>` | Arm target angle | 0–180 degrees |
-| `<BUCKET:120>` | Bucket target angle | 0–180 degrees |
-| `<STOP>` | Stop request | No data |
-| `<STATUS>` | Status request | No data |
-
-DRIVE accepts either one signed speed (applied equally to both sides) or two comma-separated signed speeds for differential steering. This keeps the familiar OLIVER single-speed command usable while allowing MiniSkidster to control its left and right tracks independently.
-
-**Safety at this stage:** Drive, arm, bucket, stop, and status commands currently return a PARSED acknowledgement only. No motor or servo hardware is initialized or activated. STOP is only recognized and acknowledged; it is not yet a physical emergency stop. Servo limits are provisional protocol limits, and safe mechanical calibration will be established before hardware control is implemented.
-
-Malformed commands return a validation error, and unsupported commands return `ERROR|UNKNOWN_COMMAND`.
+A fresh BLE `SCAN_WIFI` request cancels any current connection or pending retry, disconnects the station without erasing saved credentials, and starts a fresh asynchronous scan.
 
 ## BLE identifiers
 
 - Device name: MiniSkidster
 - Service: `7b2e0001-6d3a-4f8c-9b21-5a7d3c8e1000`
 - Device information READ: `7b2e0002-6d3a-4f8c-9b21-5a7d3c8e1000`
-- Wi-Fi SSID WRITE (legacy characteristic): `7b2e0003-6d3a-4f8c-9b21-5a7d3c8e1000`
-- Wi-Fi password WRITE (legacy characteristic): `7b2e0004-6d3a-4f8c-9b21-5a7d3c8e1000`
+- Wi-Fi SSID WRITE: `7b2e0003-6d3a-4f8c-9b21-5a7d3c8e1000`
+- Wi-Fi password WRITE: `7b2e0004-6d3a-4f8c-9b21-5a7d3c8e1000`
 - Provisioning command RX WRITE: `7b2e0005-6d3a-4f8c-9b21-5a7d3c8e1000`
 - Response TX READ/NOTIFY: `7b2e0006-6d3a-4f8c-9b21-5a7d3c8e1000`
 
-## Build and test
+## Build and software validation
 
 1. Open `Firmware/MiniSkidster/MiniSkidster.ino` in Arduino IDE.
 2. Select the ESP32-C3 board configuration appropriate for the Super Mini.
 3. Compile and upload to the ESP32-C3 Super Mini.
-4. Open Serial Monitor at 115200 baud and connect the phone over BLE.
-5. Test Wi-Fi scan and connection from the app; confirm the existing app receives its expected response messages.
-6. After Wi-Fi connects, confirm the serial monitor reports the HTTP server started and note the IP address.
+4. Open Serial Monitor at 115200 baud.
+5. Connect the phone over BLE and verify Wi-Fi scan and connection still work.
+6. After Wi-Fi connects, verify the HTTP server starts and note the IP address.
 7. Test `GET http://<ESP32-IP>/status`.
-8. Test `POST http://<ESP32-IP>/command` with Content-Type `text/plain` and body `<PING>`, then `<DRIVE:50>`, `<DRIVE:50,-50>`, `<ARM:90>`, `<BUCKET:120>`, and `<STOP>`.
-9. Confirm responses in the HTTP client and matching request/response messages in Serial Monitor.
+8. Send the following POST bodies to `http://<ESP32-IP>/command`, Content-Type `text/plain`:
+   - `<PING>`
+   - `<DRIVE:50>`
+   - `<DRIVE:-50>`
+   - `<DRIVE:50,-30>`
+   - `<DRIVE:0>`
+   - `<STOP>`
+   - `<DRIVE:101>` (must be rejected)
+9. Confirm the HTTP response and matching `[VEHICLE]` software-state log in Serial Monitor.
 
-The firmware implementation is not considered verified until it has been compiled, uploaded, and tested on the ESP32-C3 Super Mini. Vehicle commands in this development stage validate and acknowledge requests only; they do not activate hardware.
+Do not connect motor power or expect physical movement in this stage. GPIO/PWM activation will be a separate stage after the wiring is ready and the software mapping has been reviewed.

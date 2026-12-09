@@ -22,26 +22,22 @@ void WiFiManager::begin() {
 }
 
 String WiFiManager::requestScan() {
-  if (state_ != State::WAITING_FOR_REQUEST && state_ != State::FAILED) {
-    return "WIFI_SCAN_BUSY";
+  // A new scan request always takes priority over an existing connection,
+  // connection attempt, or scheduled automatic retry.
+  connectionRequested_ = false;
+  retryCount_ = 0;
+
+  // If a scan is already running, let it finish before starting its replacement.
+  // This avoids asking the ESP32 Wi-Fi driver to run two scans simultaneously.
+  if (state_ == State::SCANNING) {
+    scanRestartPending_ = true;
+  } else {
+    scanRestartPending_ = false;
+    state_ = State::SCAN_REQUESTED;
   }
-
-  if (WiFi.status() == WL_CONNECTED) {
-    return "WIFI_SCAN_UNAVAILABLE|ALREADY_CONNECTED";
-  }
-
-  WiFi.scanDelete();
-  const int16_t result = WiFi.scanNetworks(true, false);
-
-  if (result == WIFI_SCAN_FAILED) {
-    Serial.println("[WIFI] Could not start asynchronous scan.");
-    return "WIFI_SCAN_FAILED";
-  }
-
-  state_ = State::SCANNING;
   stateStartedAt_ = millis();
 
-  Serial.println("[WIFI] Asynchronous network scan started.");
+  Serial.println("[WIFI] Fresh scan requested; current connection/retry will be cancelled.");
   return "WIFI_SCAN_STARTED";
 }
 
@@ -73,6 +69,10 @@ void WiFiManager::update() {
         connectionRequested_ = false;
         startConnection(false);
       }
+      break;
+
+    case State::SCAN_REQUESTED:
+      startScan();
       break;
 
     case State::SCANNING:
@@ -107,6 +107,29 @@ void WiFiManager::update() {
   }
 }
 
+void WiFiManager::startScan() {
+  // Stop station activity without erasing saved credentials from NVS.
+  WiFi.disconnect(false, false);
+  WiFi.scanDelete();
+
+  // Inform the app that the previous Wi-Fi session is no longer active.
+  bleManager_.sendResponse("<WIFI_DISCONNECTED>");
+
+  const int16_t result = WiFi.scanNetworks(true, false);
+  if (result == WIFI_SCAN_FAILED) {
+    Serial.println("[WIFI] Could not start asynchronous scan.");
+    bleManager_.sendResponse("<WIFI_LIST_START>");
+    bleManager_.sendResponse("<WIFI_LIST_END>");
+    state_ = State::WAITING_FOR_REQUEST;
+    return;
+  }
+
+  state_ = State::SCANNING;
+  stateStartedAt_ = millis();
+
+  Serial.println("[WIFI] Previous connection stopped. Fresh asynchronous scan started.");
+}
+
 void WiFiManager::updateScan() {
   const int16_t result = WiFi.scanComplete();
 
@@ -119,7 +142,20 @@ void WiFiManager::updateScan() {
     bleManager_.sendResponse("<WIFI_LIST_START>");
     bleManager_.sendResponse("<WIFI_LIST_END>");
     WiFi.scanDelete();
-    state_ = State::WAITING_FOR_REQUEST;
+    if (scanRestartPending_) {
+      scanRestartPending_ = false;
+      state_ = State::SCAN_REQUESTED;
+    } else {
+      state_ = State::WAITING_FOR_REQUEST;
+    }
+    return;
+  }
+
+  if (scanRestartPending_) {
+    Serial.println("[WIFI] Discarding previous scan results; restarting requested scan.");
+    WiFi.scanDelete();
+    scanRestartPending_ = false;
+    state_ = State::SCAN_REQUESTED;
     return;
   }
 

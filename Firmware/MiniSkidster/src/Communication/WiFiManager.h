@@ -21,6 +21,7 @@ public:
 private:
   enum class State {
     WAITING_FOR_REQUEST,
+    SCAN_REQUESTED,
     SCANNING,
     CONNECTING,
     CONNECTED,
@@ -28,6 +29,7 @@ private:
     FAILED
   };
 
+  void startScan();
   void updateScan();
   void reportScanResults(int16_t networkCount);
   void startConnection(bool isRetry);
@@ -39,6 +41,7 @@ private:
   unsigned long stateStartedAt_ = 0;
   uint8_t retryCount_ = 0;
   bool connectionRequested_ = false;
+  bool scanRestartPending_ = false;
   String ssid_;
   String password_;
 
