@@ -23,6 +23,7 @@ constexpr uint16_t SERVO_MAX_PULSE_US = 2400;
 constexpr uint8_t SERVO_MOVE_STEP_DEG = 1;
 constexpr uint16_t SERVO_MOVE_INTERVAL_MS = 20;
 constexpr uint16_t SERVO_COMMAND_TIMEOUT_MS = 600;
+constexpr uint16_t DRIVE_COMMAND_TIMEOUT_MS = 600;
 // Provisional limits pending unloaded mechanical travel calibration.
 constexpr uint8_t SERVO_MIN_ANGLE_DEG = 20;
 constexpr uint8_t SERVO_MAX_ANGLE_DEG = 160;
