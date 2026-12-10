@@ -18,6 +18,12 @@ void setup() {
 
   printStartupInformation();
 
+  // Initialize the four drive GPIOs as 20 kHz, 8-bit PWM outputs.
+  // The outputs are held at zero until a valid DRIVE command is received.
+  if (!commandProcessor.begin()) {
+    Serial.println("[SYSTEM] Motor GPIO/PWM initialization failed.");
+  }
+
   bleManager.setWiFiManager(&wifiManager);
 
   if (!bleManager.begin()) {
@@ -27,8 +33,7 @@ void setup() {
   wifiManager.begin();
   httpCommandServer.begin();
 
-  // MotorDriver/VehicleControl intentionally have no hardware begin() call.
-  // GPIO and PWM remain untouched until the motor wiring is ready.
+  Serial.println("[SYSTEM] Startup complete.");
 }
 
 void loop() {
@@ -60,12 +65,11 @@ void printStartupInformation() {
   Serial.print(F("CPU frequency: "));
   Serial.print(ESP.getCpuFreqMHz());
   Serial.println(F(" MHz"));
-  Serial.println(F("Stage: 2.3 - software-only dual motor control"));
+  Serial.println(F("Stage: 2.4 - motor GPIO/PWM LED output test"));
   Serial.println(F("BLE: discovery and Wi-Fi provisioning"));
   Serial.println(F("Wi-Fi: HTTP POST /command, GET /status"));
-  Serial.println(F("Motor GPIO/PWM: NOT initialized"));
-  Serial.println(F("Motor commands: software output state only"));
+  Serial.println(F("Motor GPIO/PWM: initializing four drive outputs"));
+  Serial.println(F("Motor PWM: 20 kHz, 8-bit"));
   Serial.println(F("Servo outputs: not initialized"));
-  Serial.println(F("System startup complete."));
   Serial.println(F("========================================"));
 }
