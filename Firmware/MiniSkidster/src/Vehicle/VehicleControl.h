@@ -5,9 +5,9 @@
 #include "MotorDriver.h"
 
 // Coordinates the left and right drive channels.
-// This class currently updates software output states only.
 class VehicleControl {
 public:
+  bool begin();
   void setDriveSpeeds(int leftSpeed, int rightSpeed);
   void stop();
 
