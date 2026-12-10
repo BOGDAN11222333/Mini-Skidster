@@ -1,12 +1,10 @@
 #include "VehicleControl.h"
-
 #include "../Config/Config.h"
 
 bool VehicleControl::begin() {
   const bool leftReady = leftMotor_.begin(
       MiniSkidsterConfig::MOTOR_LEFT_IN1_PIN,
       MiniSkidsterConfig::MOTOR_LEFT_IN2_PIN);
-
   const bool rightReady = rightMotor_.begin(
       MiniSkidsterConfig::MOTOR_RIGHT_IN1_PIN,
       MiniSkidsterConfig::MOTOR_RIGHT_IN2_PIN);
@@ -18,15 +16,21 @@ bool VehicleControl::begin() {
     return false;
   }
 
+  if (!servoControl_.begin()) {
+    leftMotor_.stop();
+    rightMotor_.stop();
+    Serial.println("[VEHICLE] ERROR: servo controller initialization failed.");
+    return false;
+  }
+
   stop();
-  Serial.println("[VEHICLE] Motor GPIO/PWM initialization complete.");
+  Serial.println("[VEHICLE] Motor and servo controllers ready.");
   return true;
 }
 
 void VehicleControl::setDriveSpeeds(int leftSpeed, int rightSpeed) {
   leftMotor_.setSpeed(leftSpeed);
   rightMotor_.setSpeed(rightSpeed);
-
   const MotorOutput& left = leftMotor_.getOutput();
   const MotorOutput& right = rightMotor_.getOutput();
 
@@ -49,6 +53,14 @@ void VehicleControl::stop() {
   leftMotor_.stop();
   rightMotor_.stop();
   Serial.println("[VEHICLE] STOP: both motor channels set to COAST.");
+}
+
+bool VehicleControl::setArmAngle(int angle) {
+  return servoControl_.setArmAngle(angle);
+}
+
+bool VehicleControl::setBucketAngle(int angle) {
+  return servoControl_.setBucketAngle(angle);
 }
 
 const MotorOutput& VehicleControl::getLeftOutput() const {

@@ -1,5 +1,4 @@
 #include "CommandProcessor.h"
-
 #include "WiFiManager.h"
 
 bool CommandProcessor::begin() {
@@ -13,15 +12,11 @@ void CommandProcessor::setWiFiManager(WiFiManager* manager) {
 String CommandProcessor::processProvisioningCommand(const String& payload) {
   String command = payload;
   const int separator = command.indexOf(':');
-  if (separator >= 0) {
-    command = command.substring(0, separator);
-  }
+  if (separator >= 0) command = command.substring(0, separator);
   command.trim();
-
   if (command != "SCAN_WIFI" && command != "WIFI_CONNECT") {
     return "ERROR|BLE_PROVISIONING_ONLY";
   }
-
   return processCommand(payload);
 }
 
@@ -30,7 +25,7 @@ String CommandProcessor::processCommand(const String& payload) {
   String data;
   command.trim();
 
-  // Match OLIVER: split once at the first colon into COMMAND and DATA.
+  // OLIVER-compatible split at the first colon.
   const int separator = command.indexOf(':');
   if (separator >= 0) {
     data = command.substring(separator + 1);
@@ -44,53 +39,30 @@ String CommandProcessor::processCommand(const String& payload) {
   Serial.print("[CMD] Data: ");
   Serial.println(data);
 
-  if (command == "PING") {
-    return data.isEmpty() ? "PONG" : "ERROR|INVALID_FORMAT";
-  }
-
-  if (command == "ECHO") {
-    return "ECHO|" + data;
-  }
+  if (command == "PING") return data.isEmpty() ? "PONG" : "ERROR|INVALID_FORMAT";
+  if (command == "ECHO") return "ECHO|" + data;
 
   if (command == "STOP") {
-    if (!data.isEmpty()) {
-      return "ERROR|INVALID_FORMAT";
-    }
+    if (!data.isEmpty()) return "ERROR|INVALID_FORMAT";
     vehicleControl_.stop();
     return "PARSED|STOP";
   }
 
-  if (command == "STATUS") {
-    return data.isEmpty() ? "PARSED|STATUS" : "ERROR|INVALID_FORMAT";
-  }
+  if (command == "STATUS") return data.isEmpty() ? "PARSED|STATUS" : "ERROR|INVALID_FORMAT";
 
   if (command == "SCAN_WIFI") {
-    if (!data.isEmpty()) {
-      return "ERROR|INVALID_FORMAT";
-    }
-    if (wifiManager_ == nullptr) {
-      return "ERROR|WIFI_MANAGER_UNAVAILABLE";
-    }
+    if (!data.isEmpty()) return "ERROR|INVALID_FORMAT";
+    if (wifiManager_ == nullptr) return "ERROR|WIFI_MANAGER_UNAVAILABLE";
     return wifiManager_->requestScan();
   }
 
   if (command == "WIFI_CONNECT") {
-    if (wifiManager_ == nullptr) {
-      return "ERROR|WIFI_MANAGER_UNAVAILABLE";
-    }
-
-    // Split only at the first comma so commas in the password are retained.
+    if (wifiManager_ == nullptr) return "ERROR|WIFI_MANAGER_UNAVAILABLE";
     const int comma = data.indexOf(',');
-    if (comma <= 0) {
-      return "ERROR|INVALID_WIFI_CREDENTIALS";
-    }
-
+    if (comma <= 0) return "ERROR|INVALID_WIFI_CREDENTIALS";
     const String ssid = data.substring(0, comma);
     const String password = data.substring(comma + 1);
-    if (ssid.isEmpty()) {
-      return "ERROR|INVALID_WIFI_CREDENTIALS";
-    }
-
+    if (ssid.isEmpty()) return "ERROR|INVALID_WIFI_CREDENTIALS";
     return wifiManager_->requestConnection(ssid, password);
   }
 
@@ -100,19 +72,12 @@ String CommandProcessor::processCommand(const String& payload) {
     int rightSpeed = 0;
 
     if (comma < 0) {
-      if (!parseInteger(data, leftSpeed)) {
-        return "ERROR|INVALID_FORMAT";
-      }
+      if (!parseInteger(data, leftSpeed)) return "ERROR|INVALID_FORMAT";
       rightSpeed = leftSpeed;
     } else {
-      if (data.indexOf(',', comma + 1) >= 0) {
-        return "ERROR|INVALID_FORMAT";
-      }
-
-      const String leftText = data.substring(0, comma);
-      const String rightText = data.substring(comma + 1);
-      if (!parseInteger(leftText, leftSpeed) ||
-          !parseInteger(rightText, rightSpeed)) {
+      if (data.indexOf(',', comma + 1) >= 0) return "ERROR|INVALID_FORMAT";
+      if (!parseInteger(data.substring(0, comma), leftSpeed) ||
+          !parseInteger(data.substring(comma + 1), rightSpeed)) {
         return "ERROR|INVALID_FORMAT";
       }
     }
@@ -128,14 +93,13 @@ String CommandProcessor::processCommand(const String& payload) {
 
   if (command == "ARM" || command == "BUCKET") {
     int angle = 0;
-    if (!parseInteger(data, angle)) {
-      return "ERROR|INVALID_FORMAT";
-    }
-    if (angle < 0 || angle > 180) {
-      return "ERROR|INVALID_PARAMETER";
-    }
+    if (!parseInteger(data, angle)) return "ERROR|INVALID_FORMAT";
+    if (angle < 0 || angle > 180) return "ERROR|INVALID_PARAMETER";
 
-    // Servo commands remain validation-only until their modules are added.
+    const bool success = command == "ARM"
+        ? vehicleControl_.setArmAngle(angle)
+        : vehicleControl_.setBucketAngle(angle);
+    if (!success) return "ERROR|SERVO_ATTACH_FAILED";
     return "PARSED|" + command + "|" + String(angle);
   }
 
@@ -145,25 +109,16 @@ String CommandProcessor::processCommand(const String& payload) {
 bool CommandProcessor::parseInteger(const String& text, int& value) const {
   String number = text;
   number.trim();
-
-  if (number.isEmpty() || number.length() > 4) {
-    return false;
-  }
+  if (number.isEmpty() || number.length() > 4) return false;
 
   size_t index = 0;
   if (number[0] == '-') {
-    if (number.length() == 1) {
-      return false;
-    }
+    if (number.length() == 1) return false;
     index = 1;
   }
-
   for (; index < number.length(); ++index) {
-    if (number[index] < '0' || number[index] > '9') {
-      return false;
-    }
+    if (number[index] < '0' || number[index] > '9') return false;
   }
-
   value = number.toInt();
   return true;
 }

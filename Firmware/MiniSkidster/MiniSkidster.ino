@@ -15,39 +15,28 @@ void printStartupInformation();
 void setup() {
   Serial.begin(MINISKIDSTER_SERIAL_BAUD);
   delay(500);
-
   printStartupInformation();
 
-  // Initialize the four drive GPIOs as 20 kHz, 8-bit PWM outputs.
-  // The outputs are held at zero until a valid DRIVE command is received.
+  // Initialize drive GPIO/PWM. Servo PWM channels attach on first command.
   if (!commandProcessor.begin()) {
-    Serial.println("[SYSTEM] Motor GPIO/PWM initialization failed.");
+    Serial.println("[SYSTEM] Vehicle GPIO/PWM initialization failed.");
   }
 
   bleManager.setWiFiManager(&wifiManager);
-
-  if (!bleManager.begin()) {
-    Serial.println("[SYSTEM] BLE startup failed.");
-  }
+  if (!bleManager.begin()) Serial.println("[SYSTEM] BLE startup failed.");
 
   wifiManager.begin();
   httpCommandServer.begin();
-
   Serial.println("[SYSTEM] Startup complete.");
 }
 
 void loop() {
   if (Serial.available()) {
-    char command = Serial.read();
-
-    if (command == 'T' || command == 't') {
-      bleManager.sendTestNotification();
-    }
+    const char command = Serial.read();
+    if (command == 'T' || command == 't') bleManager.sendTestNotification();
   }
-
   wifiManager.update();
   httpCommandServer.update();
-
   delay(2);
 }
 
@@ -65,11 +54,12 @@ void printStartupInformation() {
   Serial.print(F("CPU frequency: "));
   Serial.print(ESP.getCpuFreqMHz());
   Serial.println(F(" MHz"));
-  Serial.println(F("Stage: 2.4 - motor GPIO/PWM LED output test"));
+  Serial.println(F("Stage: 2.5 - servo GPIO control"));
   Serial.println(F("BLE: discovery and Wi-Fi provisioning"));
   Serial.println(F("Wi-Fi: HTTP POST /command, GET /status"));
-  Serial.println(F("Motor GPIO/PWM: initializing four drive outputs"));
-  Serial.println(F("Motor PWM: 20 kHz, 8-bit"));
-  Serial.println(F("Servo outputs: not initialized"));
+  Serial.println(F("Motor GPIO/PWM: four outputs, 20 kHz, 8-bit"));
+  Serial.println(F("Arm servo: GPIO 7, 50 Hz, lazy attach"));
+  Serial.println(F("Bucket servo: GPIO 10, 50 Hz, lazy attach"));
+  Serial.println(F("Servo pulse range: 500-2400 us"));
   Serial.println(F("========================================"));
 }

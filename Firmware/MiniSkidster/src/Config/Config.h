@@ -1,14 +1,8 @@
 #pragma once
-
 #include <Arduino.h>
 
-// -----------------------------------------------------------------------------
-// MiniSkidster firmware configuration
-// Board: ESP32-C3 Super Mini
-// Development stage: 2.4 - motor GPIO/PWM LED output test
-// -----------------------------------------------------------------------------
-
-#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.16"
+// MiniSkidster firmware configuration: ESP32-C3 Super Mini.
+#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.17"
 #define MINISKIDSTER_BOARD_NAME "ESP32-C3 Super Mini"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 
@@ -25,6 +19,9 @@ constexpr uint8_t MOTOR_LEFT_IN1_PIN  = 3;
 constexpr uint8_t MOTOR_LEFT_IN2_PIN  = 4;
 constexpr uint8_t MOTOR_RIGHT_IN1_PIN = 5;
 constexpr uint8_t MOTOR_RIGHT_IN2_PIN = 6;
-constexpr uint8_t ARM_SERVO_PIN    = 7;
-constexpr uint8_t BUCKET_SERVO_PIN = 10;
+constexpr uint8_t ARM_SERVO_PIN       = 7;
+constexpr uint8_t BUCKET_SERVO_PIN    = 10;
+constexpr uint16_t SERVO_FREQUENCY_HZ = 50;
+constexpr uint16_t SERVO_MIN_PULSE_US = 500;
+constexpr uint16_t SERVO_MAX_PULSE_US = 2400;
 }  // namespace MiniSkidsterConfig

@@ -11,7 +11,7 @@ Firmware for the MiniSkidster RC skid-steer vehicle, based on the ESP32-C3 Super
 
 ## Current development stage
 
-**Stage 2.4 – Motor GPIO/PWM LED output test (development build 1.0.0-dev.16)**
+**Stage 2.5 – Servo GPIO control (development build 1.0.0-dev.17)**
 
 Communication remains unchanged:
 
@@ -33,7 +33,7 @@ BLE is used for discovery and Wi-Fi provisioning. Vehicle commands from the MIT 
 | Right motor IN1 | GPIO 5 |
 | Right motor IN2 | GPIO 6 |
 
-The four pins are initialized as 20 kHz, 8-bit LEDC PWM outputs at startup. All four outputs start at zero duty. No servo GPIO is initialized in this stage.
+The four pins are initialized as 20 kHz, 8-bit LEDC PWM outputs at startup. All four outputs start at zero duty. Arm and bucket servo outputs attach lazily when their first commands arrive.
 
 ## LED test wiring
 
@@ -143,4 +143,22 @@ A fresh BLE `SCAN_WIFI` request cancels any current connection or pending retry,
 | `<STOP>` | All off |
 | `<DRIVE:101>` | Rejected; output state unchanged |
 
-The LEDs on PWM pins may appear dimmer at lower duty values. Servo commands remain validation-only; GPIO 7 and GPIO 10 are not initialized in this build.
+The LEDs on PWM pins may appear dimmer at lower duty values. Servo commands now drive GPIO 7 (arm) and GPIO 10 (bucket).
+
+
+## Servo GPIO control - dev.17
+
+- Arm servo (FS9225M) signal: GPIO 7.
+- Bucket servo (SG90) signal: GPIO 10.
+- PWM frequency: 50 Hz.
+- Pulse range: 500-2400 microseconds, matching the OLIVER steering servo setup.
+- Commands: ARM and BUCKET, each accepting 0-180 degrees.
+- ESP32Servo library is required (same library family as OLIVER).
+- Servo PWM attaches only on the first corresponding command, avoiding automatic movement at startup.
+
+Connect servo signal to its assigned GPIO. Power the servo from a regulated external supply, not from an ESP32 GPIO or 3.3 V pin. Connect the servo supply ground to ESP32 GND. Initially test one servo at a time with the horn/linkage removed and the drive motors disconnected. Establish safe mechanical travel before reconnecting linkages; 0-180 degrees is only the initial software range and may exceed safe travel for the mechanism.
+
+Test sequence after compiling and uploading with servos disconnected:
+1. Connect the arm servo supply and common ground; send <ARM:90>, <ARM:60>, <ARM:90>.
+2. Connect the bucket servo; send <BUCKET:90>, <BUCKET:60>, <BUCKET:90>.
+3. Confirm existing DRIVE and STOP LED tests still behave as in dev.16.
