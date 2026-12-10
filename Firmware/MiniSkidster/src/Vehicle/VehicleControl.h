@@ -2,17 +2,20 @@
 #include <Arduino.h>
 #include "MotorDriver.h"
 #include "ServoControl.h"
-
 class VehicleControl {
 public:
   bool begin();
+  void update();
   void setDriveSpeeds(int leftSpeed, int rightSpeed);
   void stop();
   bool setArmAngle(int angle);
   bool setBucketAngle(int angle);
+  bool startArmMovement(bool up);
+  bool startBucketMovement(bool up);
+  void stopArmMovement();
+  void stopBucketMovement();
   const MotorOutput& getLeftOutput() const;
   const MotorOutput& getRightOutput() const;
-
 private:
   MotorDriver leftMotor_;
   MotorDriver rightMotor_;
