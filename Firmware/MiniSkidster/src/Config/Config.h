@@ -5,10 +5,10 @@
 // -----------------------------------------------------------------------------
 // MiniSkidster firmware configuration
 // Board: ESP32-C3 Super Mini
-// Development stage: 2.3 - software-only dual motor control
+// Development stage: 2.4 - motor GPIO/PWM LED output test
 // -----------------------------------------------------------------------------
 
-#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.15"
+#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.16"
 #define MINISKIDSTER_BOARD_NAME "ESP32-C3 Super Mini"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 
