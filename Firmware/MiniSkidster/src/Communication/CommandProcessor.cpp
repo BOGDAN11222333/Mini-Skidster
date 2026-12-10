@@ -2,6 +2,10 @@
 
 #include "WiFiManager.h"
 
+bool CommandProcessor::begin() {
+  return vehicleControl_.begin();
+}
+
 void CommandProcessor::setWiFiManager(WiFiManager* manager) {
   wifiManager_ = manager;
 }
