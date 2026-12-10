@@ -1,164 +1,40 @@
-# MiniSkidster Firmware
+# MiniSkidster Firmware — dev.18
 
-Firmware for the MiniSkidster RC skid-steer vehicle, based on the ESP32-C3 Super Mini.
+Stage 2.6 adds independent press-and-hold control for the arm and bucket. BLE provisioning, Wi-Fi HTTP transport, and drive commands remain on the existing implementation.
 
-## Development environment
+## Servo command protocol
 
-- IDE: Arduino IDE 2.x
-- Board package: ESP32 Arduino Core 3.x
-- Board selection: **ESP32C3 Dev Module** (verify the selected board matches the installed ESP32-C3 Super Mini)
-- Serial Monitor: 115200 baud
-
-## Current development stage
-
-**Stage 2.5 – Servo GPIO control (development build 1.0.0-dev.17)**
-
-Communication remains unchanged:
-
-1. **BLEManager** handles BLE discovery, Wi-Fi scanning/provisioning commands and BLE notifications.
-2. **WiFiManager** handles station connection and asynchronous scanning.
-3. **HttpCommandServer** exposes the HTTP API used by the MIT App Inventor Wi-Fi control screen.
-4. **CommandProcessor** performs OLIVER-style COMMAND:DATA parsing and dispatches validated vehicle commands.
-5. **VehicleControl** coordinates left and right drive channels.
-6. **MotorDriver** applies the requested direction and PWM values to the four motor GPIOs.
-
-BLE is used for discovery and Wi-Fi provisioning. Vehicle commands from the MIT app use HTTP over the local Wi-Fi network.
-
-## GPIO mapping
-
-| Function | ESP32-C3 GPIO |
-|---|---:|
-| Left motor IN1 | GPIO 3 |
-| Left motor IN2 | GPIO 4 |
-| Right motor IN1 | GPIO 5 |
-| Right motor IN2 | GPIO 6 |
-
-The four pins are initialized as 20 kHz, 8-bit LEDC PWM outputs at startup. All four outputs start at zero duty. Arm and bucket servo outputs attach lazily when their first commands arrive.
-
-## LED test wiring
-
-For each of GPIO 3, 4, 5 and 6:
-
-- GPIO pin -> 1 kΩ resistor -> LED anode (long leg).
-- LED cathode (short leg / flat side) -> ESP32 GND.
-
-Use one resistor per LED. Do not connect an LED directly to a GPIO. Keep the DRV8833 and motors disconnected during this LED-only test. Do not connect the ESP32 GPIOs to a motor supply.
-
-A lit LED indicates that its GPIO is being driven HIGH/PWM. At lower speed percentages the LED may appear dimmer because the output is PWM.
-
-## HTTP API
-
-### POST /command
-
-- URL: `http://<ESP32-IP>/command`
-- Method: `POST`
-- Content-Type: `text/plain`
-- Body: one complete angle-bracket frame, for example `<DRIVE:50>`
-
-The endpoint validates the complete frame, removes the outer angle brackets, and passes the payload to CommandProcessor. Malformed frames are rejected. Wi-Fi provisioning commands are not accepted over HTTP.
-
-Examples:
-
-| Request body | Response |
+| Action | Command |
 |---|---|
-| `<PING>` | `PONG` |
-| `<DRIVE:50>` | `PARSED|DRIVE|50|50` |
-| `<DRIVE:-50>` | `PARSED|DRIVE|-50|-50` |
-| `<DRIVE:50,-30>` | `PARSED|DRIVE|50|-30` |
-| `<DRIVE:0>` | `PARSED|DRIVE|0|0` |
-| `<ARM:90>` | `PARSED|ARM|90` |
-| `<BUCKET:120>` | `PARSED|BUCKET|120` |
-| `<STOP>` | `PARSED|STOP` |
+| Hold arm up/down | `<ARM_MOVE:UP>` / `<ARM_MOVE:DOWN>` |
+| Release arm | `<ARM_STOP>` |
+| Hold bucket up/down | `<BUCKET_MOVE:UP>` / `<BUCKET_MOVE:DOWN>` |
+| Release bucket | `<BUCKET_STOP>` |
 
-### GET /status
+The app repeats the relevant MOVE command every 200 ms while held and sends STOP immediately on release. Firmware changes the target by 1 degree every 20 ms. A 600 ms keepalive timeout freezes that servo if commands stop arriving. Each servo has independent state; stopping one does not stop the other. STOP freezes target progression while PWM continues to hold the last position.
 
-- URL: `http://<ESP32-IP>/status`
-- Method: `GET`
-- Returns plain text containing Wi-Fi state, IP address, RSSI and firmware version.
+First movement initializes that servo's software target at 90 degrees. Provisional software angle limits are 20–160 degrees. Direct `<ARM:angle>` and `<BUCKET:angle>` commands remain available for controlled calibration and cancel movement for the addressed servo.
 
-## Drive command interpretation
+## GPIO and PWM
 
-The command parser splits once at the first colon, matching OLIVER's protocol convention.
+- Drive: GPIO 3, 4, 5, 6; 20 kHz, 8-bit.
+- Arm servo signal: GPIO 7.
+- Bucket servo signal: GPIO 10.
+- Servo PWM: 50 Hz, 14-bit LEDC.
+- Initial pulse range: 500–2400 µs (must be physically verified).
 
-- `<DRIVE:50>`: left +50%, right +50%.
-- `<DRIVE:-50>`: left −50%, right −50%.
-- `<DRIVE:50,-30>`: left +50%, right −30%.
-- `<DRIVE:0>`: both sides zero.
-- `<STOP>`: both sides zero.
+The software angle and pulse ranges are provisional, not mechanical calibration. Test one servo at a time with the horn/linkage removed, motors disconnected, suitable regulated servo power, and common ground. Verify regulator voltage/current capacity and safe mechanical travel before loading the linkage.
 
-Each side accepts a signed value from −100 to +100. A single value is applied to both sides; two comma-separated values allow independent skid-steer control.
+## Validation checklist
 
-## DRV8833 output model
+1. Compile/upload with servos and drive motors disconnected.
+2. Confirm dev.18 startup, BLE Wi-Fi scan/connect, HTTP PING and STATUS.
+3. Test ARM UP/DOWN and release; repeat for BUCKET.
+4. Verify independent operation and direction reversal.
+5. Stop keepalives and verify timeout freeze.
+6. Verify 20–160 degree software bounds.
+7. Re-run existing motor GPIO LED tests.
 
-Positive speed applies PWM to IN1 with IN2 LOW; negative speed applies PWM to IN2 with IN1 LOW. Zero speed sets both inputs LOW (coast). PWM duty is scaled from 0–100% to 0–255.
+## Test status
 
-| Requested speed | Direction | IN1 PWM | IN2 PWM |
-|---:|---|---:|---:|
-| +100% | Forward | 255 | 0 |
-| +50% | Forward | 128 | 0 |
-| 0% | Coast | 0 | 0 |
-| −50% | Reverse | 0 | 128 |
-| −100% | Reverse | 0 | 255 |
-
-The LEDC PWM frequency is 20 kHz with 8-bit resolution. These GPIO outputs are now active. Keep the DRV8833 and motors disconnected during the LED test.
-
-## BLE Wi-Fi provisioning
-
-1. The app sends `<SCAN_WIFI>` to the BLE command RX characteristic.
-2. The ESP32 starts an asynchronous 2.4 GHz Wi-Fi scan.
-3. The ESP32 sends `WIFI_LIST_START`, one `WIFI:ssid,rssi` per network, then `WIFI_LIST_END` using the existing `@B...@E` notification framing.
-4. Select the SSID and enter the password.
-5. The app sends `<WIFI_CONNECT:ssid,password>` through BLE.
-6. Once connected, the HTTP server starts and the app can use the IP address for Wi-Fi control.
-
-A fresh BLE `SCAN_WIFI` request cancels any current connection or pending retry, disconnects the station without erasing saved credentials, and starts a fresh asynchronous scan.
-
-## BLE identifiers
-
-- Device name: MiniSkidster
-- Service: `7b2e0001-6d3a-4f8c-9b21-5a7d3c8e1000`
-- Device information READ: `7b2e0002-6d3a-4f8c-9b21-5a7d3c8e1000`
-- Wi-Fi SSID WRITE: `7b2e0003-6d3a-4f8c-9b21-5a7d3c8e1000`
-- Wi-Fi password WRITE: `7b2e0004-6d3a-4f8c-9b21-5a7d3c8e1000`
-- Provisioning command RX WRITE: `7b2e0005-6d3a-4f8c-9b21-5a7d3c8e1000`
-- Response TX READ/NOTIFY: `7b2e0006-6d3a-4f8c-9b21-5a7d3c8e1000`
-
-## Build and LED validation
-
-1. Open `Firmware/MiniSkidster/MiniSkidster.ino` in Arduino IDE.
-2. Select the ESP32-C3 board configuration appropriate for the Super Mini.
-3. Connect four LEDs as described above, with the DRV8833 and motors disconnected.
-4. Compile and upload to the ESP32-C3 Super Mini.
-5. Open Serial Monitor at 115200 baud. Confirm all four motor PWM pins report ready.
-6. Connect the phone over BLE, scan Wi-Fi and connect as before.
-7. Send these HTTP POST bodies to `http://<ESP32-IP>/command`, Content-Type `text/plain`, and check the LEDs:
-
-| Test command | Expected LEDs |
-|---|---|
-| `<DRIVE:50>` | GPIO 3 and GPIO 5 |
-| `<DRIVE:-50>` | GPIO 4 and GPIO 6 |
-| `<DRIVE:50,-30>` | GPIO 3 and GPIO 6 |
-| `<DRIVE:-30,50>` | GPIO 4 and GPIO 5 |
-| `<DRIVE:0>` | All off |
-| `<STOP>` | All off |
-| `<DRIVE:101>` | Rejected; output state unchanged |
-
-The LEDs on PWM pins may appear dimmer at lower duty values. Servo commands now drive GPIO 7 (arm) and GPIO 10 (bucket).
-
-
-## Servo GPIO control - dev.17
-
-- Arm servo (FS9225M) signal: GPIO 7.
-- Bucket servo (SG90) signal: GPIO 10.
-- PWM frequency: 50 Hz.
-- Pulse range: 500-2400 microseconds, as a starting pulse range. Pulse width is converted to 14-bit LEDC duty at 50 Hz.
-- Commands: ARM and BUCKET, each accepting 0-180 degrees.
-- Servo PWM uses the ESP32 Arduino Core 3.x LEDC API; no additional servo library is required. The four motor PWM outputs and two servo outputs use six LEDC channels in total.
-- Servo PWM attaches only on the first corresponding command, avoiding automatic movement at startup.
-
-Connect servo signal to its assigned GPIO. Power the servo from a regulated external supply, not from an ESP32 GPIO or 3.3 V pin. Connect the servo supply ground to ESP32 GND. Initially test one servo at a time with the horn/linkage removed and the drive motors disconnected. Establish safe mechanical travel before reconnecting linkages; 0-180 degrees is only the initial software range and may exceed safe travel for the mechanism.
-
-Test sequence after compiling and uploading with servos disconnected:
-1. Connect the arm servo supply and common ground; send <ARM:90>, <ARM:60>, <ARM:90>.
-2. Connect the bucket servo; send <BUCKET:90>, <BUCKET:60>, <BUCKET:90>.
-3. Confirm existing DRIVE and STOP LED tests still behave as in dev.16.
+Implementation only; hardware compile and functional validation are pending. See `TEST_REPORTS/1.0.0-dev.18-press-hold-servo-control.md`.
