@@ -20,4 +20,6 @@ private:
   MotorDriver leftMotor_;
   MotorDriver rightMotor_;
   ServoControl servoControl_;
+  bool driveActive_ = false;
+  uint32_t driveLastCommandAt_ = 0;
 };
