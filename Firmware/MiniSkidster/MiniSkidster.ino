@@ -39,12 +39,13 @@ void printStartupInformation() {
   Serial.print(F("Board: ")); Serial.println(MINISKIDSTER_BOARD_NAME);
   Serial.print(F("Chip: ")); Serial.println(ESP.getChipModel());
   Serial.print(F("CPU frequency: ")); Serial.print(ESP.getCpuFreqMHz()); Serial.println(F(" MHz"));
-  Serial.println(F("Stage: 2.6 - press-and-hold servo control"));
+  Serial.println(F("Stage: 2.7 - press-and-hold vehicle controls"));
   Serial.println(F("BLE: discovery and Wi-Fi provisioning"));
   Serial.println(F("Wi-Fi: HTTP POST /command, GET /status"));
   Serial.println(F("Motor GPIO/PWM: four outputs, 20 kHz, 8-bit"));
   Serial.println(F("Arm servo: GPIO 7, 50 Hz, press-and-hold"));
   Serial.println(F("Bucket servo: GPIO 10, 50 Hz, press-and-hold"));
+  Serial.println(F("Drive keepalive timeout: 600 ms"));
   Serial.println(F("Servo keepalive timeout: 600 ms"));
   Serial.println(F("========================================"));
 }
