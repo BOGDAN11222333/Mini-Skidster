@@ -17,8 +17,22 @@ bool VehicleControl::begin() {
   Serial.println("[VEHICLE] Motor and servo controllers ready.");
   return true;
 }
-void VehicleControl::update() { servoControl_.update(); }
+void VehicleControl::update() {
+  servoControl_.update();
+
+  if (driveActive_ &&
+      millis() - driveLastCommandAt_ >= MiniSkidsterConfig::DRIVE_COMMAND_TIMEOUT_MS) {
+    stop();
+    Serial.println("[VEHICLE] DRIVE safety timeout; both motors stopped.");
+  }
+}
 void VehicleControl::setDriveSpeeds(int leftSpeed, int rightSpeed) {
+  leftSpeed = constrain(leftSpeed, -100, 100);
+  rightSpeed = constrain(rightSpeed, -100, 100);
+
+  driveActive_ = (leftSpeed != 0 || rightSpeed != 0);
+  driveLastCommandAt_ = millis();
+
   leftMotor_.setSpeed(leftSpeed); rightMotor_.setSpeed(rightSpeed);
   const MotorOutput& left = leftMotor_.getOutput();
   const MotorOutput& right = rightMotor_.getOutput();
@@ -31,6 +45,7 @@ void VehicleControl::setDriveSpeeds(int leftSpeed, int rightSpeed) {
   Serial.println(") [GPIO/PWM active]");
 }
 void VehicleControl::stop() {
+  driveActive_ = false;
   leftMotor_.stop(); rightMotor_.stop();
   Serial.println("[VEHICLE] STOP: both motor channels set to COAST.");
 }
