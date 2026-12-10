@@ -151,9 +151,9 @@ The LEDs on PWM pins may appear dimmer at lower duty values. Servo commands now 
 - Arm servo (FS9225M) signal: GPIO 7.
 - Bucket servo (SG90) signal: GPIO 10.
 - PWM frequency: 50 Hz.
-- Pulse range: 500-2400 microseconds, matching the OLIVER steering servo setup.
+- Pulse range: 500-2400 microseconds, as a starting pulse range. Pulse width is converted to 14-bit LEDC duty at 50 Hz.
 - Commands: ARM and BUCKET, each accepting 0-180 degrees.
-- ESP32Servo library is required (same library family as OLIVER).
+- Servo PWM uses the ESP32 Arduino Core 3.x LEDC API; no additional servo library is required. The four motor PWM outputs and two servo outputs use six LEDC channels in total.
 - Servo PWM attaches only on the first corresponding command, avoiding automatic movement at startup.
 
 Connect servo signal to its assigned GPIO. Power the servo from a regulated external supply, not from an ESP32 GPIO or 3.3 V pin. Connect the servo supply ground to ESP32 GND. Initially test one servo at a time with the horn/linkage removed and the drive motors disconnected. Establish safe mechanical travel before reconnecting linkages; 0-180 degrees is only the initial software range and may exceed safe travel for the mechanism.

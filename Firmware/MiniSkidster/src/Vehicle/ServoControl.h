@@ -1,8 +1,8 @@
 #pragma once
 #include <Arduino.h>
-#include <ESP32Servo.h>
 
-// Arm and bucket PWM control. Servo channels attach only on first command.
+// Arm and bucket PWM control using the ESP32 Arduino Core 3.x LEDC API.
+// Channels attach only on first command, after the four motor channels.
 class ServoControl {
 public:
   bool begin();
@@ -10,7 +10,12 @@ public:
   bool setBucketAngle(int angle);
 
 private:
-  Servo armServo_;
-  Servo bucketServo_;
-  bool setServoAngle(Servo& servo, uint8_t pin, int angle, const char* name);
+  bool armAttached_ = false;
+  bool bucketAttached_ = false;
+
+  bool setServoAngle(
+      uint8_t pin,
+      bool& attached,
+      int angle,
+      const char* name);
 };
