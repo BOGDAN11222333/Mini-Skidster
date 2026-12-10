@@ -11,7 +11,7 @@ Firmware for the MiniSkidster RC skid-steer vehicle, based on the ESP32-C3 Super
 
 ## Current development stage
 
-**Stage 2.5 – Servo GPIO control (development build 1.0.0-dev.17)**
+**Stage 2.7 – Press-and-hold vehicle controls (development build 1.0.0-dev.18)**
 
 Communication remains unchanged:
 
@@ -21,6 +21,7 @@ Communication remains unchanged:
 4. **CommandProcessor** performs OLIVER-style COMMAND:DATA parsing and dispatches validated vehicle commands.
 5. **VehicleControl** coordinates left and right drive channels.
 6. **MotorDriver** applies the requested direction and PWM values to the four motor GPIOs.
+7. **VehicleControl** applies independent 600 ms keepalive timeouts to drive and servo movement.
 
 BLE is used for discovery and Wi-Fi provisioning. Vehicle commands from the MIT app use HTTP over the local Wi-Fi network.
 
@@ -86,7 +87,7 @@ The command parser splits once at the first colon, matching OLIVER's protocol co
 - `<DRIVE:0>`: both sides zero.
 - `<STOP>`: both sides zero.
 
-Each side accepts a signed value from −100 to +100. A single value is applied to both sides; two comma-separated values allow independent skid-steer control.
+Each side accepts a signed value from −100 to +100. A single value is applied to both sides; two comma-separated values allow independent skid-steer control. During press-and-hold driving, the app repeats the active DRIVE command every 200 ms. If no DRIVE keepalive arrives for 600 ms, firmware stops both motors. `<DRIVE:0>` and `<STOP>` stop immediately.
 
 ## DRV8833 output model
 
@@ -196,3 +197,19 @@ Direct angle commands `<ARM:angle>` and `<BUCKET:angle>` remain available for co
 7. Re-run the existing drive GPIO LED tests.
 
 Implementation and test report: `TEST_REPORTS/1.0.0-dev.18-press-hold-servo-control.md`. Hardware validation is pending.
+
+
+## Drive press-and-hold safety — dev.18
+
+The four drive controls use the existing speed values and command frames:
+
+| App button | While held | On release |
+|---|---|---|
+| FW | `<DRIVE:50>` | `<STOP>` |
+| BW | `<DRIVE:-50>` | `<STOP>` |
+| LH | `<DRIVE:50,-30>` | `<STOP>` |
+| RH | `<DRIVE:-30,50>` | `<STOP>` |
+
+The app repeats the active DRIVE command every **200 ms** while a button is held. On release it sends **`<STOP>`** immediately. Firmware independently stops both motors if no DRIVE command is received for **600 ms**. A new valid DRIVE command refreshes the timeout. `<DRIVE:0>` and `<STOP>` stop both motors immediately.
+
+The servo controls retain their independent ARM/BUCKET movement commands and 600 ms timeout. Drive timeout does not stop or alter either servo; servo timeout does not stop the drive motors.
