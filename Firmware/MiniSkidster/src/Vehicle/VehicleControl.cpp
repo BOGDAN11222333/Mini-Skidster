@@ -1,72 +1,44 @@
 #include "VehicleControl.h"
 #include "../Config/Config.h"
-
 bool VehicleControl::begin() {
-  const bool leftReady = leftMotor_.begin(
-      MiniSkidsterConfig::MOTOR_LEFT_IN1_PIN,
-      MiniSkidsterConfig::MOTOR_LEFT_IN2_PIN);
-  const bool rightReady = rightMotor_.begin(
-      MiniSkidsterConfig::MOTOR_RIGHT_IN1_PIN,
-      MiniSkidsterConfig::MOTOR_RIGHT_IN2_PIN);
-
+  const bool leftReady = leftMotor_.begin(MiniSkidsterConfig::MOTOR_LEFT_IN1_PIN, MiniSkidsterConfig::MOTOR_LEFT_IN2_PIN);
+  const bool rightReady = rightMotor_.begin(MiniSkidsterConfig::MOTOR_RIGHT_IN1_PIN, MiniSkidsterConfig::MOTOR_RIGHT_IN2_PIN);
   if (!leftReady || !rightReady) {
-    leftMotor_.stop();
-    rightMotor_.stop();
+    leftMotor_.stop(); rightMotor_.stop();
     Serial.println("[VEHICLE] ERROR: motor GPIO/PWM initialization incomplete.");
     return false;
   }
-
   if (!servoControl_.begin()) {
-    leftMotor_.stop();
-    rightMotor_.stop();
+    leftMotor_.stop(); rightMotor_.stop();
     Serial.println("[VEHICLE] ERROR: servo controller initialization failed.");
     return false;
   }
-
   stop();
   Serial.println("[VEHICLE] Motor and servo controllers ready.");
   return true;
 }
-
+void VehicleControl::update() { servoControl_.update(); }
 void VehicleControl::setDriveSpeeds(int leftSpeed, int rightSpeed) {
-  leftMotor_.setSpeed(leftSpeed);
-  rightMotor_.setSpeed(rightSpeed);
+  leftMotor_.setSpeed(leftSpeed); rightMotor_.setSpeed(rightSpeed);
   const MotorOutput& left = leftMotor_.getOutput();
   const MotorOutput& right = rightMotor_.getOutput();
-
-  Serial.print("[VEHICLE] DRIVE left=");
-  Serial.print(left.speedPercent);
-  Serial.print("% (IN1=");
-  Serial.print(left.in1Pwm);
-  Serial.print(", IN2=");
-  Serial.print(left.in2Pwm);
-  Serial.print(") right=");
-  Serial.print(right.speedPercent);
-  Serial.print("% (IN1=");
-  Serial.print(right.in1Pwm);
-  Serial.print(", IN2=");
-  Serial.print(right.in2Pwm);
+  Serial.print("[VEHICLE] DRIVE left="); Serial.print(left.speedPercent);
+  Serial.print("% (IN1="); Serial.print(left.in1Pwm);
+  Serial.print(", IN2="); Serial.print(left.in2Pwm);
+  Serial.print(") right="); Serial.print(right.speedPercent);
+  Serial.print("% (IN1="); Serial.print(right.in1Pwm);
+  Serial.print(", IN2="); Serial.print(right.in2Pwm);
   Serial.println(") [GPIO/PWM active]");
 }
-
 void VehicleControl::stop() {
-  leftMotor_.stop();
-  rightMotor_.stop();
+  leftMotor_.stop(); rightMotor_.stop();
   Serial.println("[VEHICLE] STOP: both motor channels set to COAST.");
 }
-
-bool VehicleControl::setArmAngle(int angle) {
-  return servoControl_.setArmAngle(angle);
-}
-
-bool VehicleControl::setBucketAngle(int angle) {
-  return servoControl_.setBucketAngle(angle);
-}
-
-const MotorOutput& VehicleControl::getLeftOutput() const {
-  return leftMotor_.getOutput();
-}
-
-const MotorOutput& VehicleControl::getRightOutput() const {
-  return rightMotor_.getOutput();
-}
+bool VehicleControl::setArmAngle(int angle) { return servoControl_.setArmAngle(angle); }
+bool VehicleControl::setBucketAngle(int angle) { return servoControl_.setBucketAngle(angle); }
+bool VehicleControl::startArmMovement(bool up) { return servoControl_.startArmMovement(up); }
+bool VehicleControl::startBucketMovement(bool up) { return servoControl_.startBucketMovement(up); }
+void VehicleControl::stopArmMovement() { servoControl_.stopArmMovement(); }
+void VehicleControl::stopBucketMovement() { servoControl_.stopBucketMovement(); }
+const MotorOutput& VehicleControl::getLeftOutput() const { return leftMotor_.getOutput(); }
+const MotorOutput& VehicleControl::getRightOutput() const { return rightMotor_.getOutput(); }
