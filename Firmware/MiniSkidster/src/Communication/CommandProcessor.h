@@ -7,9 +7,10 @@
 class WiFiManager;
 
 // Decodes OLIVER-compatible COMMAND:DATA payloads and dispatches validated
-// vehicle commands. The vehicle layer currently updates software states only.
+// vehicle commands.
 class CommandProcessor {
 public:
+  bool begin();
   void setWiFiManager(WiFiManager* manager);
   String processCommand(const String& payload);
   String processProvisioningCommand(const String& payload);

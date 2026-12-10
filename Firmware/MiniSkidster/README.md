@@ -11,7 +11,7 @@ Firmware for the MiniSkidster RC skid-steer vehicle, based on the ESP32-C3 Super
 
 ## Current development stage
 
-**Stage 2.3 – Software-only dual motor control (development build 1.0.0-dev.15)**
+**Stage 2.5 – Servo GPIO control (development build 1.0.0-dev.17)**
 
 Communication remains unchanged:
 
@@ -20,9 +20,31 @@ Communication remains unchanged:
 3. **HttpCommandServer** exposes the HTTP API used by the MIT App Inventor Wi-Fi control screen.
 4. **CommandProcessor** performs OLIVER-style COMMAND:DATA parsing and dispatches validated vehicle commands.
 5. **VehicleControl** coordinates left and right drive channels.
-6. **MotorDriver** calculates the requested DRV8833 channel direction and PWM values.
+6. **MotorDriver** applies the requested direction and PWM values to the four motor GPIOs.
 
 BLE is used for discovery and Wi-Fi provisioning. Vehicle commands from the MIT app use HTTP over the local Wi-Fi network.
+
+## GPIO mapping
+
+| Function | ESP32-C3 GPIO |
+|---|---:|
+| Left motor IN1 | GPIO 3 |
+| Left motor IN2 | GPIO 4 |
+| Right motor IN1 | GPIO 5 |
+| Right motor IN2 | GPIO 6 |
+
+The four pins are initialized as 20 kHz, 8-bit LEDC PWM outputs at startup. All four outputs start at zero duty. Arm and bucket servo outputs attach lazily when their first commands arrive.
+
+## LED test wiring
+
+For each of GPIO 3, 4, 5 and 6:
+
+- GPIO pin -> 1 kΩ resistor -> LED anode (long leg).
+- LED cathode (short leg / flat side) -> ESP32 GND.
+
+Use one resistor per LED. Do not connect an LED directly to a GPIO. Keep the DRV8833 and motors disconnected during this LED-only test. Do not connect the ESP32 GPIOs to a motor supply.
+
+A lit LED indicates that its GPIO is being driven HIGH/PWM. At lower speed percentages the LED may appear dimmer because the output is PWM.
 
 ## HTTP API
 
@@ -66,11 +88,11 @@ The command parser splits once at the first colon, matching OLIVER's protocol co
 
 Each side accepts a signed value from −100 to +100. A single value is applied to both sides; two comma-separated values allow independent skid-steer control.
 
-## DRV8833 software output model
+## DRV8833 output model
 
-The current MotorDriver calculates the requested state for one DRV8833 channel:
+Positive speed applies PWM to IN1 with IN2 LOW; negative speed applies PWM to IN2 with IN1 LOW. Zero speed sets both inputs LOW (coast). PWM duty is scaled from 0–100% to 0–255.
 
-| Requested speed | Direction state | IN1 PWM | IN2 PWM |
+| Requested speed | Direction | IN1 PWM | IN2 PWM |
 |---:|---|---:|---:|
 | +100% | Forward | 255 | 0 |
 | +50% | Forward | 128 | 0 |
@@ -78,9 +100,7 @@ The current MotorDriver calculates the requested state for one DRV8833 channel:
 | −50% | Reverse | 0 | 128 |
 | −100% | Reverse | 0 | 255 |
 
-PWM duty is scaled from 0–100% to 0–255. Positive speed applies PWM to IN1 with IN2 LOW; negative speed applies PWM to IN2 with IN1 LOW. Zero speed sets both inputs LOW (coast).
-
-**Important: this is not yet physical motor control.** The MotorDriver and VehicleControl currently calculate and store software output states and print them to Serial. They do not call pinMode, ledcAttach, ledcWrite, or digitalWrite. No motor GPIO or PWM is initialized, and no motor can move as a result of these commands. Servo commands remain validation-only. STOP currently updates the software state to coast; it is not yet a physical emergency stop.
+The LEDC PWM frequency is 20 kHz with 8-bit resolution. These GPIO outputs are now active. Keep the DRV8833 and motors disconnected during the LED test.
 
 ## BLE Wi-Fi provisioning
 
@@ -103,23 +123,42 @@ A fresh BLE `SCAN_WIFI` request cancels any current connection or pending retry,
 - Provisioning command RX WRITE: `7b2e0005-6d3a-4f8c-9b21-5a7d3c8e1000`
 - Response TX READ/NOTIFY: `7b2e0006-6d3a-4f8c-9b21-5a7d3c8e1000`
 
-## Build and software validation
+## Build and LED validation
 
 1. Open `Firmware/MiniSkidster/MiniSkidster.ino` in Arduino IDE.
 2. Select the ESP32-C3 board configuration appropriate for the Super Mini.
-3. Compile and upload to the ESP32-C3 Super Mini.
-4. Open Serial Monitor at 115200 baud.
-5. Connect the phone over BLE and verify Wi-Fi scan and connection still work.
-6. After Wi-Fi connects, verify the HTTP server starts and note the IP address.
-7. Test `GET http://<ESP32-IP>/status`.
-8. Send the following POST bodies to `http://<ESP32-IP>/command`, Content-Type `text/plain`:
-   - `<PING>`
-   - `<DRIVE:50>`
-   - `<DRIVE:-50>`
-   - `<DRIVE:50,-30>`
-   - `<DRIVE:0>`
-   - `<STOP>`
-   - `<DRIVE:101>` (must be rejected)
-9. Confirm the HTTP response and matching `[VEHICLE]` software-state log in Serial Monitor.
+3. Connect four LEDs as described above, with the DRV8833 and motors disconnected.
+4. Compile and upload to the ESP32-C3 Super Mini.
+5. Open Serial Monitor at 115200 baud. Confirm all four motor PWM pins report ready.
+6. Connect the phone over BLE, scan Wi-Fi and connect as before.
+7. Send these HTTP POST bodies to `http://<ESP32-IP>/command`, Content-Type `text/plain`, and check the LEDs:
 
-Do not connect motor power or expect physical movement in this stage. GPIO/PWM activation will be a separate stage after the wiring is ready and the software mapping has been reviewed.
+| Test command | Expected LEDs |
+|---|---|
+| `<DRIVE:50>` | GPIO 3 and GPIO 5 |
+| `<DRIVE:-50>` | GPIO 4 and GPIO 6 |
+| `<DRIVE:50,-30>` | GPIO 3 and GPIO 6 |
+| `<DRIVE:-30,50>` | GPIO 4 and GPIO 5 |
+| `<DRIVE:0>` | All off |
+| `<STOP>` | All off |
+| `<DRIVE:101>` | Rejected; output state unchanged |
+
+The LEDs on PWM pins may appear dimmer at lower duty values. Servo commands now drive GPIO 7 (arm) and GPIO 10 (bucket).
+
+
+## Servo GPIO control - dev.17
+
+- Arm servo (FS9225M) signal: GPIO 7.
+- Bucket servo (SG90) signal: GPIO 10.
+- PWM frequency: 50 Hz.
+- Pulse range: 500-2400 microseconds, as a starting pulse range. Pulse width is converted to 14-bit LEDC duty at 50 Hz.
+- Commands: ARM and BUCKET, each accepting 0-180 degrees.
+- Servo PWM uses the ESP32 Arduino Core 3.x LEDC API; no additional servo library is required. The four motor PWM outputs and two servo outputs use six LEDC channels in total.
+- Servo PWM attaches only on the first corresponding command, avoiding automatic movement at startup.
+
+Connect servo signal to its assigned GPIO. Power the servo from a regulated external supply, not from an ESP32 GPIO or 3.3 V pin. Connect the servo supply ground to ESP32 GND. Initially test one servo at a time with the horn/linkage removed and the drive motors disconnected. Establish safe mechanical travel before reconnecting linkages; 0-180 degrees is only the initial software range and may exceed safe travel for the mechanism.
+
+Test sequence after compiling and uploading with servos disconnected:
+1. Connect the arm servo supply and common ground; send <ARM:90>, <ARM:60>, <ARM:90>.
+2. Connect the bucket servo; send <BUCKET:90>, <BUCKET:60>, <BUCKET:90>.
+3. Confirm existing DRIVE and STOP LED tests still behave as in dev.16.
