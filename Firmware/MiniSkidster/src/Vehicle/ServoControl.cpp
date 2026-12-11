@@ -5,72 +5,121 @@ namespace {
 constexpr uint8_t SERVO_PWM_RESOLUTION_BITS = 14;
 constexpr uint32_t SERVO_PWM_PERIOD_US = 1000000UL / MiniSkidsterConfig::SERVO_FREQUENCY_HZ;
 constexpr uint32_t SERVO_PWM_MAX_DUTY = (1UL << SERVO_PWM_RESOLUTION_BITS) - 1UL;
-
 uint32_t pulseToDuty(uint16_t pulseUs) {
-  return (static_cast<uint32_t>(pulseUs) * SERVO_PWM_MAX_DUTY) /
-         SERVO_PWM_PERIOD_US;
+  return (static_cast<uint32_t>(pulseUs) * SERVO_PWM_MAX_DUTY) / SERVO_PWM_PERIOD_US;
 }
 }
 
 bool ServoControl::begin() {
-  // Leave both pins unattached until a deliberate position command arrives.
-  Serial.println("[SERVO] Arm GPIO 7 configured; waiting for command.");
-  Serial.println("[SERVO] Bucket GPIO 10 configured; waiting for command.");
+  Serial.println("[SERVO] Arm GPIO 7 ready; waiting for movement command.");
+  Serial.println("[SERVO] Bucket GPIO 10 ready; waiting for movement command.");
+  return true;
+}
+
+bool ServoControl::attachServo(uint8_t pin, bool& attached, const char* name) {
+  if (attached) return true;
+  pinMode(pin, OUTPUT);
+  digitalWrite(pin, LOW);
+  if (!ledcAttach(pin, MiniSkidsterConfig::SERVO_FREQUENCY_HZ, SERVO_PWM_RESOLUTION_BITS)) {
+    Serial.print("[SERVO] ERROR: LEDC attach failed for ");
+    Serial.println(name);
+    return false;
+  }
+  attached = true;
+  Serial.print("[SERVO] "); Serial.print(name);
+  Serial.print(" PWM attached on GPIO "); Serial.println(pin);
+  return true;
+}
+
+bool ServoControl::writeServoAngle(uint8_t pin, bool& attached, int angle, const char* name) {
+  angle = constrain(angle, 0, 180);
+  if (!attachServo(pin, attached, name)) return false;
+  const uint16_t pulseUs = MiniSkidsterConfig::SERVO_MIN_PULSE_US +
+      ((static_cast<uint32_t>(angle) * (MiniSkidsterConfig::SERVO_MAX_PULSE_US -
+        MiniSkidsterConfig::SERVO_MIN_PULSE_US)) / 180UL);
+  ledcWrite(pin, pulseToDuty(pulseUs));
   return true;
 }
 
 bool ServoControl::setArmAngle(int angle) {
-  return setServoAngle(
-      MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, angle, "ARM");
-}
-
-bool ServoControl::setBucketAngle(int angle) {
-  return setServoAngle(
-      MiniSkidsterConfig::BUCKET_SERVO_PIN, bucketAttached_, angle, "BUCKET");
-}
-
-bool ServoControl::setServoAngle(
-    uint8_t pin,
-    bool& attached,
-    int angle,
-    const char* name) {
-  angle = constrain(angle, 0, 180);
-
-  if (!attached) {
-    pinMode(pin, OUTPUT);
-    digitalWrite(pin, LOW);
-
-    if (!ledcAttach(
-            pin,
-            MiniSkidsterConfig::SERVO_FREQUENCY_HZ,
-            SERVO_PWM_RESOLUTION_BITS)) {
-      Serial.print("[SERVO] ERROR: LEDC attach failed for ");
-      Serial.println(name);
-      return false;
-    }
-
-    attached = true;
-    Serial.print("[SERVO] ");
-    Serial.print(name);
-    Serial.print(" PWM attached on GPIO ");
-    Serial.println(pin);
-  }
-
-  const uint16_t pulseUs =
-      MiniSkidsterConfig::SERVO_MIN_PULSE_US +
-      ((static_cast<uint32_t>(angle) *
-        (MiniSkidsterConfig::SERVO_MAX_PULSE_US -
-         MiniSkidsterConfig::SERVO_MIN_PULSE_US)) / 180UL);
-
-  ledcWrite(pin, pulseToDuty(pulseUs));
-
-  Serial.print("[SERVO] ");
-  Serial.print(name);
-  Serial.print(" angle=");
-  Serial.print(angle);
-  Serial.print(" pulse=");
-  Serial.print(pulseUs);
-  Serial.println(" us");
-
+  if (angle < 0 || angle > 180) return false;
+  armDirection_ = 0;
+  if (!writeServoAngle(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, angle, "ARM")) return false;
+  armAngle_ = angle;
+  Serial.print("[SERVO] ARM position set to "); Serial.println(armAngle_);
   return true;
+}
+bool ServoControl::setBucketAngle(int angle) {
+  if (angle < 0 || angle > 180) return false;
+  bucketDirection_ = 0;
+  if (!writeServoAngle(MiniSkidsterConfig::BUCKET_SERVO_PIN, bucketAttached_, angle, "BUCKET")) return false;
+  bucketAngle_ = angle;
+  Serial.print("[SERVO] BUCKET position set to "); Serial.println(bucketAngle_);
+  return true;
+}
+
+bool ServoControl::startMovement(uint8_t pin, bool& attached, int& angle, int8_t& direction,
+    uint32_t& lastCommandAt, uint32_t& lastStepAt, bool up, const char* name) {
+  if (!attached) {
+    angle = 90;
+    if (!writeServoAngle(pin, attached, angle, name)) return false;
+    Serial.print("[SERVO] "); Serial.print(name); Serial.println(" initialized at 90 degrees.");
+  }
+  direction = up ? 1 : -1;
+  lastCommandAt = millis();
+  lastStepAt = lastCommandAt;
+  Serial.print("[SERVO] "); Serial.print(name);
+  Serial.println(up ? " movement UP active." : " movement DOWN active.");
+  return true;
+}
+bool ServoControl::startArmMovement(bool up) {
+  return startMovement(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, armAngle_,
+      armDirection_, armLastCommandAt_, armLastStepAt_, up, "ARM");
+}
+bool ServoControl::startBucketMovement(bool up) {
+  return startMovement(MiniSkidsterConfig::BUCKET_SERVO_PIN, bucketAttached_, bucketAngle_,
+      bucketDirection_, bucketLastCommandAt_, bucketLastStepAt_, up, "BUCKET");
+}
+void ServoControl::stopMovement(int8_t& direction, const char* name) {
+  if (direction == 0) return;
+  direction = 0;
+  Serial.print("[SERVO] "); Serial.print(name);
+  Serial.println(" movement frozen; holding current position.");
+}
+void ServoControl::stopArmMovement() { stopMovement(armDirection_, "ARM"); }
+void ServoControl::stopBucketMovement() { stopMovement(bucketDirection_, "BUCKET"); }
+
+void ServoControl::updateMovement(uint8_t pin, bool attached, int& angle, int8_t& direction,
+    uint32_t& lastCommandAt, uint32_t& lastStepAt, const char* name) {
+  if (direction == 0 || !attached) return;
+  const uint32_t now = millis();
+  if (now - lastCommandAt >= MiniSkidsterConfig::SERVO_COMMAND_TIMEOUT_MS) {
+    direction = 0;
+    Serial.print("[SERVO] "); Serial.print(name);
+    Serial.println(" safety timeout; movement frozen.");
+    return;
+  }
+  if (now - lastStepAt < MiniSkidsterConfig::SERVO_MOVE_INTERVAL_MS) return;
+  lastStepAt = now;
+  const int nextAngle = angle + direction * MiniSkidsterConfig::SERVO_MOVE_STEP_DEG;
+  if (nextAngle < MiniSkidsterConfig::SERVO_MIN_ANGLE_DEG ||
+      nextAngle > MiniSkidsterConfig::SERVO_MAX_ANGLE_DEG) {
+    direction = 0;
+    Serial.print("[SERVO] "); Serial.print(name);
+    Serial.println(" configured angle limit reached; movement frozen.");
+    return;
+  }
+  if (writeServoAngle(pin, attached, nextAngle, name)) {
+    angle = nextAngle;
+  } else {
+    direction = 0;
+    Serial.print("[SERVO] "); Serial.print(name);
+    Serial.println(" PWM setup failed; movement frozen.");
+  }
+}
+void ServoControl::update() {
+  updateMovement(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, armAngle_,
+      armDirection_, armLastCommandAt_, armLastStepAt_, "ARM");
+  updateMovement(MiniSkidsterConfig::BUCKET_SERVO_PIN, bucketAttached_, bucketAngle_,
+      bucketDirection_, bucketLastCommandAt_, bucketLastStepAt_, "BUCKET");
 }
