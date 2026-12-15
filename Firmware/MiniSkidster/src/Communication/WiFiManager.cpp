@@ -33,6 +33,10 @@ void WiFiManager::begin() {
         Serial.println("[WIFI][EVENT] STA_START");
         break;
 
+      case ARDUINO_EVENT_WIFI_STA_STOP:
+        Serial.println("[WIFI][EVENT] STA_STOP");
+        break;
+
       case ARDUINO_EVENT_WIFI_STA_CONNECTED:
         Serial.print("[WIFI][EVENT] STA_CONNECTED. Channel: ");
         Serial.println(info.wifi_sta_connected.channel);
@@ -284,9 +288,32 @@ void WiFiManager::startConnection(bool isRetry) {
   Serial.print("[WIFI] Connecting to SSID: ");
   Serial.println(ssid_);
 
-  // Do not call WiFi.disconnect() immediately before WiFi.begin().
-  // WiFi.begin() starts the requested station connection; an extra disconnect
-  // here can generate an intentional disconnect event or interfere with it.
+  // Diagnostic experiment: fully restart the station interface before
+  // every initial connection and retry. This tests whether the Wi-Fi driver
+  // has been left in an unexpected state by a previous scan/connection attempt.
+  Serial.println("[WIFI] Restarting station interface before connection...");
+
+  // No scan should be active here: connection requests are accepted only after
+  // scan completion. Delete any retained scan results before restarting.
+  WiFi.scanDelete();
+
+  // Stop the current station session without erasing saved credentials.
+  WiFi.disconnect(false, false);
+  WiFi.mode(WIFI_OFF);
+  delay(200);
+
+  const bool stationModeEnabled = WiFi.mode(WIFI_STA);
+  delay(200);
+  WiFi.setAutoReconnect(false);
+
+  Serial.print("[WIFI] Station mode restart: ");
+  Serial.println(stationModeEnabled ? "OK" : "FAILED");
+  Serial.print("[WIFI] Status after restart: ");
+  Serial.print(static_cast<int>(WiFi.status()));
+  Serial.print(" (");
+  Serial.print(wifiStatusName(WiFi.status()));
+  Serial.println(")");
+
   const wl_status_t beginStatus = WiFi.begin(ssid_.c_str(), password_.c_str());
 
   Serial.print("[WIFI] WiFi.begin() returned: ");
