@@ -2,6 +2,23 @@
 
 #include <WiFi.h>
 
+namespace {
+
+const char* wifiStatusName(wl_status_t status) {
+  switch (status) {
+    case WL_IDLE_STATUS: return "IDLE";
+    case WL_NO_SSID_AVAIL: return "NO_SSID_AVAIL";
+    case WL_SCAN_COMPLETED: return "SCAN_COMPLETED";
+    case WL_CONNECTED: return "CONNECTED";
+    case WL_CONNECT_FAILED: return "CONNECT_FAILED";
+    case WL_CONNECTION_LOST: return "CONNECTION_LOST";
+    case WL_DISCONNECTED: return "DISCONNECTED";
+    default: return "UNKNOWN";
+  }
+}
+
+}  // namespace
+
 WiFiManager::WiFiManager(BLEManager& bleManager)
     : bleManager_(bleManager) {}
 
@@ -9,12 +26,44 @@ void WiFiManager::begin() {
   Serial.println();
   Serial.println("[WIFI] Initializing Wi-Fi station mode...");
 
+  // Register diagnostic event logging once during startup.
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    switch (event) {
+      case ARDUINO_EVENT_WIFI_STA_START:
+        Serial.println("[WIFI][EVENT] STA_START");
+        break;
+
+      case ARDUINO_EVENT_WIFI_STA_CONNECTED:
+        Serial.print("[WIFI][EVENT] STA_CONNECTED. Channel: ");
+        Serial.println(info.wifi_sta_connected.channel);
+        break;
+
+      case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+        Serial.print("[WIFI][EVENT] GOT_IP: ");
+        Serial.println(WiFi.localIP());
+        break;
+
+      case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
+        Serial.print("[WIFI][EVENT] STA_DISCONNECTED. Reason code: ");
+        Serial.println(info.wifi_sta_disconnected.reason);
+        break;
+
+      case ARDUINO_EVENT_WIFI_STA_LOST_IP:
+        Serial.println("[WIFI][EVENT] STA_LOST_IP");
+        break;
+
+      default:
+        break;
+    }
+  });
+
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(false);
   WiFi.disconnect();
 
   state_ = State::WAITING_FOR_REQUEST;
   stateStartedAt_ = millis();
+  lastStatusLogAt_ = 0;
   retryCount_ = 0;
   connectionRequested_ = false;
 
@@ -79,13 +128,28 @@ void WiFiManager::update() {
       updateScan();
       break;
 
-    case State::CONNECTING:
-      if (WiFi.status() == WL_CONNECTED) {
+    case State::CONNECTING: {
+      const wl_status_t status = WiFi.status();
+
+      if (status == WL_CONNECTED) {
         reportConnected();
-      } else if (millis() - stateStartedAt_ >= CONNECT_TIMEOUT_MS) {
-        scheduleRetry("CONNECT_TIMEOUT");
+      } else {
+        const unsigned long now = millis();
+        if (now - lastStatusLogAt_ >= STATUS_LOG_INTERVAL_MS) {
+          Serial.print("[WIFI] Connection status: ");
+          Serial.print(static_cast<int>(status));
+          Serial.print(" (");
+          Serial.print(wifiStatusName(status));
+          Serial.println(")");
+          lastStatusLogAt_ = now;
+        }
+
+        if (now - stateStartedAt_ >= CONNECT_TIMEOUT_MS) {
+          scheduleRetry("CONNECT_TIMEOUT");
+        }
       }
       break;
+    }
 
     case State::CONNECTED:
       if (WiFi.status() != WL_CONNECTED) {
@@ -220,11 +284,20 @@ void WiFiManager::startConnection(bool isRetry) {
   Serial.print("[WIFI] Connecting to SSID: ");
   Serial.println(ssid_);
 
-  WiFi.disconnect();
-  WiFi.begin(ssid_.c_str(), password_.c_str());
+  // Do not call WiFi.disconnect() immediately before WiFi.begin().
+  // WiFi.begin() starts the requested station connection; an extra disconnect
+  // here can generate an intentional disconnect event or interfere with it.
+  const wl_status_t beginStatus = WiFi.begin(ssid_.c_str(), password_.c_str());
+
+  Serial.print("[WIFI] WiFi.begin() returned: ");
+  Serial.print(static_cast<int>(beginStatus));
+  Serial.print(" (");
+  Serial.print(wifiStatusName(beginStatus));
+  Serial.println(")");
 
   state_ = State::CONNECTING;
   stateStartedAt_ = millis();
+  lastStatusLogAt_ = 0;
 }
 
 void WiFiManager::scheduleRetry(const String& reason) {
