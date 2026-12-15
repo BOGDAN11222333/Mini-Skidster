@@ -39,6 +39,7 @@ private:
   BLEManager& bleManager_;
   State state_ = State::WAITING_FOR_REQUEST;
   unsigned long stateStartedAt_ = 0;
+  unsigned long lastStatusLogAt_ = 0;
   uint8_t retryCount_ = 0;
   bool connectionRequested_ = false;
   bool scanRestartPending_ = false;
@@ -47,6 +48,7 @@ private:
 
   static constexpr unsigned long CONNECT_TIMEOUT_MS = 10000UL;
   static constexpr unsigned long RETRY_INTERVAL_MS = 5000UL;
+  static constexpr unsigned long STATUS_LOG_INTERVAL_MS = 1000UL;
   static constexpr uint8_t MAX_RETRIES = 5;
   static constexpr uint8_t MAX_REPORTED_NETWORKS = 20;
 };
