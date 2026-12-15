@@ -14,7 +14,13 @@ Investigate repeated `CONNECT_TIMEOUT` failures after successful Wi-Fi scans, wi
 - Logs station start, association, IP acquisition, station disconnect reason code, and IP loss.
 - Logs the return status from `WiFi.begin()`.
 - Logs `WiFi.status()` once per second while connecting, with a readable status name and numeric value.
-- Removed the immediate `WiFi.disconnect()` call directly before `WiFi.begin()` to avoid generating an unnecessary disconnect event during connection startup.
+- Added a diagnostic station-interface restart before every initial connection and retry:
+  - Delete retained scan results.
+  - Disconnect the station without erasing saved credentials.
+  - Switch Wi-Fi off, wait 200 ms, restore station mode, and wait 200 ms.
+  - Disable automatic reconnect and log the station-mode restart result/status.
+  - Call `WiFi.begin()` after the restart.
+- Added a station-stop event log.
 - Kept the existing scan handling, app protocol messages, retry count, connection timeout, and retry interval unchanged.
 
 ## Test procedure
