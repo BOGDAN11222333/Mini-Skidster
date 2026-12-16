@@ -1,5 +1,6 @@
 #include "VehicleControl.h"
 #include "../Config/Config.h"
+
 bool VehicleControl::begin() {
   const bool leftReady = leftMotor_.begin(MiniSkidsterConfig::MOTOR_LEFT_IN1_PIN, MiniSkidsterConfig::MOTOR_LEFT_IN2_PIN);
   const bool rightReady = rightMotor_.begin(MiniSkidsterConfig::MOTOR_RIGHT_IN1_PIN, MiniSkidsterConfig::MOTOR_RIGHT_IN2_PIN);
@@ -17,15 +18,19 @@ bool VehicleControl::begin() {
   Serial.println("[VEHICLE] Motor and servo controllers ready.");
   return true;
 }
+
 void VehicleControl::update() {
   servoControl_.update();
 
   if (driveActive_ &&
       millis() - driveLastCommandAt_ >= MiniSkidsterConfig::DRIVE_COMMAND_TIMEOUT_MS) {
+    Serial.printf("[%lu ms] [VEHICLE] DRIVE safety timeout after %lu ms; both motors stopped.\n",
+                  static_cast<unsigned long>(millis()),
+                  static_cast<unsigned long>(millis() - driveLastCommandAt_));
     stop();
-    Serial.println("[VEHICLE] DRIVE safety timeout; both motors stopped.");
   }
 }
+
 void VehicleControl::setDriveSpeeds(int leftSpeed, int rightSpeed) {
   leftSpeed = constrain(leftSpeed, -100, 100);
   rightSpeed = constrain(rightSpeed, -100, 100);
@@ -36,19 +41,19 @@ void VehicleControl::setDriveSpeeds(int leftSpeed, int rightSpeed) {
   leftMotor_.setSpeed(leftSpeed); rightMotor_.setSpeed(rightSpeed);
   const MotorOutput& left = leftMotor_.getOutput();
   const MotorOutput& right = rightMotor_.getOutput();
-  Serial.print("[VEHICLE] DRIVE left="); Serial.print(left.speedPercent);
-  Serial.print("% (IN1="); Serial.print(left.in1Pwm);
-  Serial.print(", IN2="); Serial.print(left.in2Pwm);
-  Serial.print(") right="); Serial.print(right.speedPercent);
-  Serial.print("% (IN1="); Serial.print(right.in1Pwm);
-  Serial.print(", IN2="); Serial.print(right.in2Pwm);
-  Serial.println(") [GPIO/PWM active]");
+  Serial.printf("[%lu ms] [VEHICLE] DRIVE left=%d%% (IN1=%u, IN2=%u) right=%d%% (IN1=%u, IN2=%u) [GPIO/PWM active]\n",
+                static_cast<unsigned long>(driveLastCommandAt_),
+                left.speedPercent, left.in1Pwm, left.in2Pwm,
+                right.speedPercent, right.in1Pwm, right.in2Pwm);
 }
+
 void VehicleControl::stop() {
   driveActive_ = false;
   leftMotor_.stop(); rightMotor_.stop();
-  Serial.println("[VEHICLE] STOP: both motor channels set to COAST.");
+  Serial.printf("[%lu ms] [VEHICLE] STOP: both motor channels set to COAST.\n",
+                static_cast<unsigned long>(millis()));
 }
+
 bool VehicleControl::setArmAngle(int angle) { return servoControl_.setArmAngle(angle); }
 bool VehicleControl::setBucketAngle(int angle) { return servoControl_.setBucketAngle(angle); }
 bool VehicleControl::startArmMovement(bool up) { return servoControl_.startArmMovement(up); }
