@@ -3,7 +3,7 @@
 
 // Board-specific development configuration.
 // Target: 30-pin ESP32 DevKit, ESP32-D0WD-V3, 4 MB flash, no PSRAM.
-#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.19"
+#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.20"
 #define MINISKIDSTER_BOARD_NAME "ESP32 DevKit (ESP32-D0WD-V3)"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 
