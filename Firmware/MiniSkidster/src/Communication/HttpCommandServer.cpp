@@ -96,16 +96,16 @@ void HttpCommandServer::handleCommand() {
     return;
   }
 
-  Serial.print("[HTTP] Command received: ");
-  Serial.println(frame);
+  Serial.printf("[%lu ms] [HTTP] Command received: %s\n",
+                static_cast<unsigned long>(millis()), frame.c_str());
 
   const String response = commandProcessor_.processCommand(payload);
   const bool isError = response.startsWith("ERROR|");
 
   server_.send(isError ? 400 : 200, "text/plain", response);
 
-  Serial.print("[HTTP] Command response: ");
-  Serial.println(response);
+  Serial.printf("[%lu ms] [HTTP] Command response: %s\n",
+                static_cast<unsigned long>(millis()), response.c_str());
 }
 
 void HttpCommandServer::handleStatus() {
@@ -123,7 +123,8 @@ void HttpCommandServer::handleStatus() {
 
   server_.send(200, "text/plain", response);
 
-  Serial.println("[HTTP] GET /status");
+  Serial.printf("[%lu ms] [HTTP] GET /status\n",
+                static_cast<unsigned long>(millis()));
 }
 
 void HttpCommandServer::handleNotFound() {
