@@ -9,6 +9,7 @@ public:
   bool startBucketMovement(bool up);
   void stopArmMovement();
   void stopBucketMovement();
+  void refreshActiveMovementTimeouts();
   void update();
 private:
   bool armAttached_ = false, bucketAttached_ = false;
