@@ -49,6 +49,16 @@ void VehicleControl::stop() {
   leftMotor_.stop(); rightMotor_.stop();
   Serial.println("[VEHICLE] STOP: both motor channels set to COAST.");
 }
+void VehicleControl::refreshActiveControlTimeouts() {
+  const uint32_t now = millis();
+  bool refreshed = false;
+  if (driveActive_) {
+    driveLastCommandAt_ = now;
+    refreshed = true;
+  }
+  servoControl_.refreshActiveMovementTimeouts();
+  Serial.println("[VEHICLE] HEARTBEAT: active control safety timers refreshed.");
+}
 bool VehicleControl::setArmAngle(int angle) { return servoControl_.setArmAngle(angle); }
 bool VehicleControl::setBucketAngle(int angle) { return servoControl_.setBucketAngle(angle); }
 bool VehicleControl::startArmMovement(bool up) { return servoControl_.startArmMovement(up); }
