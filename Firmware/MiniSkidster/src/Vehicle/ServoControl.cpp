@@ -89,6 +89,12 @@ void ServoControl::stopMovement(int8_t& direction, const char* name) {
 void ServoControl::stopArmMovement() { stopMovement(armDirection_, "ARM"); }
 void ServoControl::stopBucketMovement() { stopMovement(bucketDirection_, "BUCKET"); }
 
+void ServoControl::refreshActiveMovementTimeouts() {
+  const uint32_t now = millis();
+  if (armDirection_ != 0) armLastCommandAt_ = now;
+  if (bucketDirection_ != 0) bucketLastCommandAt_ = now;
+}
+
 void ServoControl::updateMovement(uint8_t pin, bool attached, int& angle, int8_t& direction,
     uint32_t& lastCommandAt, uint32_t& lastStepAt, const char* name) {
   if (direction == 0 || !attached) return;
