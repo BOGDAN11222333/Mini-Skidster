@@ -25,12 +25,16 @@ void HttpCommandServer::begin() {
     handleStatus();
   });
 
+  server_.on("/debug-log", HTTP_POST, [this]() {
+    handleDebugLog();
+  });
+
   server_.onNotFound([this]() {
     handleNotFound();
   });
 
   routesRegistered_ = true;
-  Serial.println("[HTTP] Routes registered: POST /command, GET /status");
+  Serial.println("[HTTP] Routes registered: POST /command, GET /status, POST /debug-log");
   Serial.println("[HTTP] Server will start after Wi-Fi connects.");
 }
 
@@ -106,6 +110,39 @@ void HttpCommandServer::handleCommand() {
 
   Serial.print("[HTTP] Command response: ");
   Serial.println(response);
+}
+
+void HttpCommandServer::handleDebugLog() {
+  if (!server_.hasArg("plain")) {
+    server_.send(400, "text/plain", "ERROR|MISSING_DEBUG_LOG");
+    return;
+  }
+
+  const String logText = server_.arg("plain");
+
+  if (logText.isEmpty()) {
+    server_.send(400, "text/plain", "ERROR|EMPTY_DEBUG_LOG");
+    return;
+  }
+
+  // Keep diagnostic uploads bounded; this endpoint never executes commands.
+  if (logText.length() > 4096) {
+    server_.send(413, "text/plain", "ERROR|DEBUG_LOG_TOO_LARGE");
+    Serial.println("[DEBUG LOG] Rejected: payload exceeds 4096 bytes.");
+    return;
+  }
+
+  Serial.println();
+  Serial.println("========== APP DEBUG LOG BEGIN ==========");
+  Serial.print(logText);
+  if (!logText.endsWith("\\n")) Serial.println();
+  Serial.println("=========== APP DEBUG LOG END ===========");
+  Serial.print("[DEBUG LOG] Received ");
+  Serial.print(logText.length());
+  Serial.println(" bytes.");
+
+  server_.send(200, "text/plain",
+               "DEBUG_LOG_RECEIVED|" + String(logText.length()));
 }
 
 void HttpCommandServer::handleStatus() {
