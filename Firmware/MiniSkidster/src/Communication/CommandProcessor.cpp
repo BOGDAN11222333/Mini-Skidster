@@ -33,6 +33,11 @@ String CommandProcessor::processCommand(const String& payload) {
     vehicleControl_.stop();
     return "PARSED|STOP";
   }
+  if (command == "HEARTBEAT") {
+    if (!data.isEmpty()) return "ERROR|INVALID_FORMAT";
+    vehicleControl_.refreshActiveControlTimeouts();
+    return "PARSED|HEARTBEAT";
+  }
   if (command == "STATUS") return data.isEmpty() ? "PARSED|STATUS" : "ERROR|INVALID_FORMAT";
   if (command == "SCAN_WIFI") {
     if (!data.isEmpty()) return "ERROR|INVALID_FORMAT";
