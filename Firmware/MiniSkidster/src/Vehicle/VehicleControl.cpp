@@ -51,10 +51,8 @@ void VehicleControl::stop() {
 }
 void VehicleControl::refreshActiveControlTimeouts() {
   const uint32_t now = millis();
-  bool refreshed = false;
   if (driveActive_) {
     driveLastCommandAt_ = now;
-    refreshed = true;
   }
   servoControl_.refreshActiveMovementTimeouts();
   Serial.println("[VEHICLE] HEARTBEAT: active control safety timers refreshed.");
