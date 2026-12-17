@@ -135,7 +135,7 @@ void HttpCommandServer::handleDebugLog() {
   Serial.println();
   Serial.println("========== APP DEBUG LOG BEGIN ==========");
   Serial.print(logText);
-  if (!logText.endsWith("\\n")) Serial.println();
+  if (!logText.endsWith("\n")) Serial.println();
   Serial.println("=========== APP DEBUG LOG END ===========");
   Serial.print("[DEBUG LOG] Received ");
   Serial.print(logText.length());
