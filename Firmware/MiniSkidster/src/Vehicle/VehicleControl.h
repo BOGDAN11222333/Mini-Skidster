@@ -8,6 +8,7 @@ public:
   void update();
   void setDriveSpeeds(int leftSpeed, int rightSpeed);
   void stop();
+  void refreshActiveControlTimeouts();
   bool setArmAngle(int angle);
   bool setBucketAngle(int angle);
   bool startArmMovement(bool up);
