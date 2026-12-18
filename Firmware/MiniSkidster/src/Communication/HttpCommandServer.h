@@ -30,4 +30,8 @@ private:
 
   bool routesRegistered_ = false;
   bool serverStarted_ = false;
+
+  // Serial-only timing diagnostics for valid HTTP command arrivals.
+  uint32_t lastCommandTimestampMs_ = 0;
+  bool commandTimingInitialized_ = false;
 };
