@@ -73,6 +73,27 @@ Examples:
 | `<BUCKET:120>` | `PARSED|BUCKET|120` |
 | `<STOP>` | `PARSED|STOP` |
 
+### Serial command timing diagnostics
+
+The HTTP command handler prints a compact timing line directly to the Arduino Serial Monitor for every valid command frame accepted by the HTTP endpoint. This diagnostic is independent of the MIT App Inventor debug-log upload and is not accumulated in its 4096-byte payload.
+
+Example:
+
+```text
+[TIMING] 1251000 ms | <DRIVE:50> | +0 ms
+[TIMING] 1251200 ms | <HEARTBEAT> | +200 ms
+[TIMING] 1251401 ms | <HEARTBEAT> | +201 ms
+[TIMING] 1251602 ms | <ARM_MOVE:UP> | +201 ms
+```
+
+- The first accepted command after startup or server object initialization reports an interval of 0 ms.
+- The timestamp is the ESP32 `millis()` value when the validated HTTP command is handled.
+- The interval is the elapsed time since the previous valid HTTP command, regardless of command type.
+- Invalid frames and BLE-only provisioning requests are not included.
+- Open Serial Monitor at 115200 baud and filter visually for `[TIMING]` to inspect command arrival intervals.
+
+This measures intervals at the ESP32 HTTP handler, not the time at which the app schedules or starts each request. The existing HTTP command processing, response handling, safety timeouts and app debug-log size limit are unchanged.
+
 ### GET /status
 
 - URL: `http://<ESP32-IP>/status`
