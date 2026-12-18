@@ -43,8 +43,8 @@ void printStartupInformation() {
   Serial.println(F("BLE: discovery and Wi-Fi provisioning"));
   Serial.println(F("Wi-Fi: HTTP POST /command, GET /status"));
   Serial.println(F("Motor GPIO/PWM: four outputs, 20 kHz, 8-bit"));
-  Serial.println(F("Arm servo: GPIO 7, 50 Hz, press-and-hold"));
-  Serial.println(F("Bucket servo: GPIO 10, 50 Hz, press-and-hold"));
+  Serial.print(F("Arm servo: GPIO ")); Serial.print(MiniSkidsterConfig::ARM_SERVO_PIN); Serial.println(F(", 50 Hz, press-and-hold"));
+  Serial.print(F("Bucket servo: GPIO ")); Serial.print(MiniSkidsterConfig::BUCKET_SERVO_PIN); Serial.println(F(", 50 Hz, press-and-hold"));
   Serial.println(F("Drive keepalive timeout: 600 ms"));
   Serial.println(F("Servo keepalive timeout: 600 ms"));
   Serial.println(F("========================================"));

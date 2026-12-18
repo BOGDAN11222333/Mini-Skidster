@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
-#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.18"
-#define MINISKIDSTER_BOARD_NAME "ESP32-C3 Super Mini"
+#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.19"
+#define MINISKIDSTER_BOARD_NAME "Classic ESP32 DevKit"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 #define MINISKIDSTER_BLE_DEVICE_NAME "MiniSkidster"
 #define MINISKIDSTER_BLE_SERVICE_UUID "7b2e0001-6d3a-4f8c-9b21-5a7d3c8e1000"
@@ -11,12 +11,12 @@
 #define MINISKIDSTER_BLE_RX_CHARACTERISTIC_UUID "7b2e0005-6d3a-4f8c-9b21-5a7d3c8e1000"
 #define MINISKIDSTER_BLE_TX_CHARACTERISTIC_UUID "7b2e0006-6d3a-4f8c-9b21-5a7d3c8e1000"
 namespace MiniSkidsterConfig {
-constexpr uint8_t MOTOR_LEFT_IN1_PIN = 3;
-constexpr uint8_t MOTOR_LEFT_IN2_PIN = 4;
-constexpr uint8_t MOTOR_RIGHT_IN1_PIN = 5;
-constexpr uint8_t MOTOR_RIGHT_IN2_PIN = 6;
-constexpr uint8_t ARM_SERVO_PIN = 7;
-constexpr uint8_t BUCKET_SERVO_PIN = 10;
+constexpr uint8_t MOTOR_LEFT_IN1_PIN = 25;
+constexpr uint8_t MOTOR_LEFT_IN2_PIN = 26;
+constexpr uint8_t MOTOR_RIGHT_IN1_PIN = 27;
+constexpr uint8_t MOTOR_RIGHT_IN2_PIN = 14;
+constexpr uint8_t ARM_SERVO_PIN = 18;
+constexpr uint8_t BUCKET_SERVO_PIN = 19;
 constexpr uint16_t SERVO_FREQUENCY_HZ = 50;
 constexpr uint16_t SERVO_MIN_PULSE_US = 500;
 constexpr uint16_t SERVO_MAX_PULSE_US = 2400;

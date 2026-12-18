@@ -11,8 +11,8 @@ uint32_t pulseToDuty(uint16_t pulseUs) {
 }
 
 bool ServoControl::begin() {
-  Serial.println("[SERVO] Arm GPIO 7 ready; waiting for movement command.");
-  Serial.println("[SERVO] Bucket GPIO 10 ready; waiting for movement command.");
+  Serial.print("[SERVO] Arm GPIO "); Serial.print(MiniSkidsterConfig::ARM_SERVO_PIN); Serial.println(" ready; waiting for movement command.");
+  Serial.print("[SERVO] Bucket GPIO "); Serial.print(MiniSkidsterConfig::BUCKET_SERVO_PIN); Serial.println(" ready; waiting for movement command.");
   return true;
 }
 

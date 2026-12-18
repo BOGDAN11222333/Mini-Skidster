@@ -1,17 +1,17 @@
 # MiniSkidster Firmware
 
-Firmware for the MiniSkidster RC skid-steer vehicle, based on the ESP32-C3 Super Mini.
+Firmware for the MiniSkidster RC skid-steer vehicle, based on the classic ESP32 DevKit (Arduino IDE board selection: ESP32 Dev Module).
 
 ## Development environment
 
 - IDE: Arduino IDE 2.x
 - Board package: ESP32 Arduino Core 3.x
-- Board selection: **ESP32C3 Dev Module** (verify the selected board matches the installed ESP32-C3 Super Mini)
+- Board selection: **ESP32 Dev Module** (classic ESP32)
 - Serial Monitor: 115200 baud
 
 ## Current development stage
 
-**Stage 2.7 – Press-and-hold vehicle controls (development build 1.0.0-dev.18)**
+**Stage 2.7 – Press-and-hold vehicle controls (ESP32 DevKit build 1.0.0-dev.19)**
 
 Communication remains unchanged:
 
@@ -25,20 +25,22 @@ Communication remains unchanged:
 
 BLE is used for discovery and Wi-Fi provisioning. Vehicle commands from the MIT app use HTTP over the local Wi-Fi network.
 
-## GPIO mapping
+## GPIO mapping – classic ESP32 DevKit
 
-| Function | ESP32-C3 GPIO |
+| Function | ESP32 DevKit GPIO |
 |---|---:|
-| Left motor IN1 | GPIO 3 |
-| Left motor IN2 | GPIO 4 |
-| Right motor IN1 | GPIO 5 |
-| Right motor IN2 | GPIO 6 |
+| Left motor IN1 | GPIO 25 |
+| Left motor IN2 | GPIO 26 |
+| Right motor IN1 | GPIO 27 |
+| Right motor IN2 | GPIO 14 |
+| Arm servo signal | GPIO 18 |
+| Bucket servo signal | GPIO 19 |
 
-The four pins are initialized as 20 kHz, 8-bit LEDC PWM outputs at startup. All four outputs start at zero duty. Arm and bucket servo outputs attach lazily when their first commands arrive.
+This firmware build targets the classic ESP32 DevKit. GPIO 6–11 are reserved for the module's SPI flash interface and are not used. The four motor pins are initialized as 20 kHz, 8-bit LEDC PWM outputs at startup. All four outputs start at zero duty. Arm and bucket servo outputs attach lazily when their first commands arrive.
 
 ## LED test wiring
 
-For each of GPIO 3, 4, 5 and 6:
+For each of GPIO 25, 26, 27 and 14:
 
 - GPIO pin -> 1 kΩ resistor -> LED anode (long leg).
 - LED cathode (short leg / flat side) -> ESP32 GND.
@@ -127,30 +129,30 @@ A fresh BLE `SCAN_WIFI` request cancels any current connection or pending retry,
 ## Build and LED validation
 
 1. Open `Firmware/MiniSkidster/MiniSkidster.ino` in Arduino IDE.
-2. Select the ESP32-C3 board configuration appropriate for the Super Mini.
+2. Select **ESP32 Dev Module** in Arduino IDE.
 3. Connect four LEDs as described above, with the DRV8833 and motors disconnected.
-4. Compile and upload to the ESP32-C3 Super Mini.
+4. Compile and upload to the classic ESP32 DevKit.
 5. Open Serial Monitor at 115200 baud. Confirm all four motor PWM pins report ready.
 6. Connect the phone over BLE, scan Wi-Fi and connect as before.
 7. Send these HTTP POST bodies to `http://<ESP32-IP>/command`, Content-Type `text/plain`, and check the LEDs:
 
 | Test command | Expected LEDs |
 |---|---|
-| `<DRIVE:50>` | GPIO 3 and GPIO 5 |
-| `<DRIVE:-50>` | GPIO 4 and GPIO 6 |
-| `<DRIVE:50,-30>` | GPIO 3 and GPIO 6 |
-| `<DRIVE:-30,50>` | GPIO 4 and GPIO 5 |
+| `<DRIVE:50>` | GPIO 25 and GPIO 27 |
+| `<DRIVE:-50>` | GPIO 26 and GPIO 14 |
+| `<DRIVE:50,-30>` | GPIO 25 and GPIO 14 |
+| `<DRIVE:-30,50>` | GPIO 26 and GPIO 27 |
 | `<DRIVE:0>` | All off |
 | `<STOP>` | All off |
 | `<DRIVE:101>` | Rejected; output state unchanged |
 
-The LEDs on PWM pins may appear dimmer at lower duty values. Servo commands now drive GPIO 7 (arm) and GPIO 10 (bucket).
+The LEDs on PWM pins may appear dimmer at lower duty values. Servo commands now drive GPIO 18 (arm) and GPIO 19 (bucket).
 
 
 ## Servo GPIO control - dev.17
 
-- Arm servo (FS9225M) signal: GPIO 7.
-- Bucket servo (SG90) signal: GPIO 10.
+- Arm servo (FS9225M) signal: GPIO 18.
+- Bucket servo (SG90) signal: GPIO 19.
 - PWM frequency: 50 Hz.
 - Pulse range: 500-2400 microseconds, as a starting pulse range. Pulse width is converted to 14-bit LEDC duty at 50 Hz.
 - Commands: ARM and BUCKET, each accepting 0-180 degrees.
@@ -213,3 +215,8 @@ The four drive controls use the existing speed values and command frames:
 The app repeats the active DRIVE command every **200 ms** while a button is held. On release it sends **`<STOP>`** immediately. Firmware independently stops both motors if no DRIVE command is received for **600 ms**. A new valid DRIVE command refreshes the timeout. `<DRIVE:0>` and `<STOP>` stop both motors immediately.
 
 The servo controls retain their independent ARM/BUCKET movement commands and 600 ms timeout. Drive timeout does not stop or alter either servo; servo timeout does not stop the drive motors.
+
+
+## Board-specific firmware plan
+
+This main-branch build is the classic ESP32 DevKit version (1.0.0-dev.19). The ESP32-C3 Super Mini and ESP32-S3 variants will be developed separately from this verified common firmware baseline on their own temporary development branches, with board-specific GPIO maps and validation.
