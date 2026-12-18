@@ -100,6 +100,21 @@ void HttpCommandServer::handleCommand() {
     return;
   }
 
+  // Measure arrival intervals for valid HTTP commands. This diagnostic is
+  // written directly to Serial and is not added to the app debug-log payload.
+  const uint32_t currentTimestampMs = millis();
+  const uint32_t intervalMs = commandTimingInitialized_
+                                  ? currentTimestampMs - lastCommandTimestampMs_
+                                  : 0;
+
+  lastCommandTimestampMs_ = currentTimestampMs;
+  commandTimingInitialized_ = true;
+
+  Serial.printf("[TIMING] %lu ms | %s | +%lu ms\n",
+                static_cast<unsigned long>(currentTimestampMs),
+                frame.c_str(),
+                static_cast<unsigned long>(intervalMs));
+
   Serial.print("[HTTP] Command received: ");
   Serial.println(frame);
 
