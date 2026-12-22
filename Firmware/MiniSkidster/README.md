@@ -1,3 +1,51 @@
+# MiniSkidster Firmware — ESP32-C3 branch
+
+This branch is the **ESP32-C3 Super Mini adaptation** of the Mini-Skidster firmware. It is separate from the classic ESP32 DevKit baseline. The HTTP/BLE protocol and vehicle behavior remain compatible with the existing MIT App Inventor app.
+
+> **Hardware validation status:** firmware adaptation is in progress. Do not treat this branch as hardware-validated until the build and staged bench tests below have passed.
+
+## ESP32-C3 build profile
+
+- Board: **ESP32C3 Dev Module** (Arduino IDE 2.x; ESP32 Arduino Core 3.x)
+- Target board: ESP32-C3 Super Mini
+- Serial Monitor: 115200 baud
+- Firmware version: 1.0.0-dev.20-esp32c3
+
+| Function | ESP32-C3 GPIO |
+|---|---:|
+| DRV8833 AIN1 — left motor | 3 |
+| DRV8833 AIN2 — left motor | 4 |
+| DRV8833 BIN1 — right motor | 5 |
+| DRV8833 BIN2 — right motor | 6 |
+| Arm servo signal | 7 |
+| Bucket servo signal | 10 |
+
+Motor PWM remains 20 kHz / 8-bit. Servo PWM remains 50 Hz / 14-bit, with the existing provisional 500–2400 µs pulse range and 20–160° software movement bounds. The four motor pins use ESP32 Arduino Core 3.x pin-based LEDC calls.
+
+**Power and wiring:** power the ESP32-C3 through its regulated 5 V input as appropriate for the board. Power the servos from the regulated external servo supply, and power the DRV8833/motors from the motor supply. Join all grounds. Do not power motors or servos from ESP32 GPIO pins. Verify the exact board pin labels against the physical board before wiring.
+
+## ESP32-C3 first test sequence
+
+1. Select **ESP32C3 Dev Module** in Arduino IDE.
+2. First compile and upload with the DRV8833 motor supply disconnected and servo power disconnected.
+3. Open Serial Monitor at 115200 baud. Confirm the startup banner identifies the ESP32-C3 and all four motor PWM outputs initialize.
+4. Connect BLE from the existing MIT app, scan Wi-Fi, and provision the network.
+5. Confirm HTTP `<PING>` and `<STATUS>` responses.
+6. Test `<DRIVE:50>`, `<DRIVE:-50>`, `<DRIVE:0>` and `<STOP>` with the motor supply still disconnected.
+7. Test each servo separately with its linkage unloaded and external regulated power. Confirm safe travel before connecting the mechanical linkage.
+8. Only after these checks, connect the DRV8833 and motor supply and test each track at low speed with the vehicle safely raised and restrained.
+9. Test press-and-hold drive and servo controls, release STOP commands, heartbeat operation and the 600 ms safety timeouts.
+
+Keep hands clear of tracks, gears, arm and bucket during powered tests. Start with the vehicle raised so the tracks cannot propel it unexpectedly.
+
+---
+
+## Shared command protocol and historical baseline notes
+
+The sections below retain protocol and behavior documentation from the classic ESP32 baseline. For this branch, use the ESP32-C3 GPIO table and build instructions above, not the classic ESP32 pin table or classic board selection in the historical sections below.
+
+---
+
 # MiniSkidster Firmware
 
 Firmware for the MiniSkidster RC skid-steer vehicle, based on the classic ESP32 DevKit (Arduino IDE board selection: ESP32 Dev Module).
@@ -72,6 +120,27 @@ Examples:
 | `<ARM:90>` | `PARSED|ARM|90` |
 | `<BUCKET:120>` | `PARSED|BUCKET|120` |
 | `<STOP>` | `PARSED|STOP` |
+
+### Serial command timing diagnostics
+
+The HTTP command handler prints a compact timing line directly to the Arduino Serial Monitor for every valid command frame accepted by the HTTP endpoint. This diagnostic is independent of the MIT App Inventor debug-log upload and is not accumulated in its 4096-byte payload.
+
+Example:
+
+```text
+[TIMING] 1251000 ms | <DRIVE:50> | +0 ms
+[TIMING] 1251200 ms | <HEARTBEAT> | +200 ms
+[TIMING] 1251401 ms | <HEARTBEAT> | +201 ms
+[TIMING] 1251602 ms | <ARM_MOVE:UP> | +201 ms
+```
+
+- The first accepted command after startup or server object initialization reports an interval of 0 ms.
+- The timestamp is the ESP32 `millis()` value when the validated HTTP command is handled.
+- The interval is the elapsed time since the previous valid HTTP command, regardless of command type.
+- Invalid frames and BLE-only provisioning requests are not included.
+- Open Serial Monitor at 115200 baud and filter visually for `[TIMING]` to inspect command arrival intervals.
+
+This measures intervals at the ESP32 HTTP handler, not the time at which the app schedules or starts each request. The existing HTTP command processing, response handling, safety timeouts and app debug-log size limit are unchanged.
 
 ### GET /status
 
