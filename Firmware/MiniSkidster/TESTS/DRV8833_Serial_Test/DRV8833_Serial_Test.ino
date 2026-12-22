@@ -1,149 +1,416 @@
 #include <Arduino.h>
 
-// Mini-Skidster - standalone DRV8833 motor test
+// Mini-Skidster - DRV8833 + Servo serial test
 // Board: ESP32-C3 Super Mini
-// Driver: DRV8833
 //
-// Wiring:
+// DRV8833:
 //   Left motor  -> AIN1 GPIO3, AIN2 GPIO4
 //   Right motor -> BIN1 GPIO5, BIN2 GPIO6
 //
-// Serial Monitor: 115200 baud, Newline or Both NL & CR
+// Servos:
+//   Arm    -> GPIO7
+//   Bucket -> GPIO10
+//
+// Serial Monitor: 115200 baud, Newline
 //
 // Commands:
-//   1 = LEFT +50%, RIGHT +50%
-//   2 = LEFT -50%, RIGHT -50%
-//   3 = LEFT +50%, RIGHT -30%
-//   4 = LEFT -50%, RIGHT +30%
-//   0 = STOP immediately
-//
-// Each movement stops automatically after 2 seconds.
-// A STOP command can interrupt the test immediately.
+//   W = Forward, 70%, 2 seconds
+//   S = Backward, 70%, 2 seconds
+//   A = Pivot left, 70%, 2 seconds
+//   D = Pivot right, 70%, 2 seconds
+//   O = Arm UP
+//   K = Arm DOWN
+//   I = Bucket DOWN
+//   L = Bucket UP
+//   0 = STOP ALL
+
+// ---------------- PIN CONFIGURATION ----------------
 
 constexpr uint8_t LEFT_IN1_PIN  = 3;
 constexpr uint8_t LEFT_IN2_PIN  = 4;
 constexpr uint8_t RIGHT_IN1_PIN = 5;
 constexpr uint8_t RIGHT_IN2_PIN = 6;
 
-constexpr uint32_t PWM_FREQUENCY_HZ = 20000;
-constexpr uint8_t PWM_RESOLUTION_BITS = 8;
-constexpr uint32_t TEST_DURATION_MS = 2000;
+constexpr uint8_t ARM_SERVO_PIN = 7;
+constexpr uint8_t BUCKET_SERVO_PIN = 10;
 
-bool testRunning = false;
-uint32_t testStartedAt = 0;
+// ---------------- MOTOR SETTINGS ----------------
 
-void setMotor(uint8_t input1Pin, uint8_t input2Pin, int speedPercent) {
+constexpr uint32_t MOTOR_PWM_FREQUENCY_HZ = 20000;
+constexpr uint8_t MOTOR_PWM_RESOLUTION = 8;
+constexpr int MOTOR_SPEED_PERCENT = 70;
+constexpr uint32_t DRIVE_DURATION_MS = 2000;
+
+// ---------------- SERVO SETTINGS ----------------
+
+constexpr uint32_t SERVO_PWM_FREQUENCY_HZ = 50;
+constexpr uint8_t SERVO_PWM_RESOLUTION = 14;
+
+constexpr uint16_t SERVO_MIN_PULSE_US = 500;
+constexpr uint16_t SERVO_MAX_PULSE_US = 2400;
+
+constexpr int SERVO_ZERO_DEG = 90;
+constexpr int SERVO_LIMIT_DEG = 40;
+
+constexpr int SERVO_MIN_ANGLE = SERVO_ZERO_DEG - SERVO_LIMIT_DEG;
+constexpr int SERVO_MAX_ANGLE = SERVO_ZERO_DEG + SERVO_LIMIT_DEG;
+
+constexpr uint32_t SERVO_STEP_INTERVAL_MS = 20;
+
+// ---------------- MOTOR STATE ----------------
+
+bool driveRunning = false;
+uint32_t driveStartedAt = 0;
+
+// ---------------- SERVO STATE ----------------
+
+int armAngle = SERVO_ZERO_DEG;
+int bucketAngle = SERVO_ZERO_DEG;
+
+int8_t armDirection = 0;
+int8_t bucketDirection = 0;
+
+uint32_t armLastStep = 0;
+uint32_t bucketLastStep = 0;
+
+// ---------------- PWM HELPERS ----------------
+
+uint32_t servoPulseToDuty(uint16_t pulseUs) {
+  constexpr uint32_t periodUs =
+      1000000UL / SERVO_PWM_FREQUENCY_HZ;
+
+  constexpr uint32_t maxDuty =
+      (1UL << SERVO_PWM_RESOLUTION) - 1UL;
+
+  return ((uint32_t)pulseUs * maxDuty) / periodUs;
+}
+
+// ---------------- MOTOR CONTROL ----------------
+
+void setMotor(uint8_t pin1, uint8_t pin2, int speedPercent) {
   speedPercent = constrain(speedPercent, -100, 100);
-  const uint32_t duty = (uint32_t)abs(speedPercent) * 255 / 100;
+
+  uint32_t duty =
+      (uint32_t)abs(speedPercent) * 255 / 100;
 
   if (speedPercent > 0) {
-    ledcWrite(input1Pin, duty);
-    ledcWrite(input2Pin, 0);
-  } else if (speedPercent < 0) {
-    ledcWrite(input1Pin, 0);
-    ledcWrite(input2Pin, duty);
-  } else {
-    ledcWrite(input1Pin, 0);
-    ledcWrite(input2Pin, 0);
+    ledcWrite(pin1, duty);
+    ledcWrite(pin2, 0);
+  }
+  else if (speedPercent < 0) {
+    ledcWrite(pin1, 0);
+    ledcWrite(pin2, duty);
+  }
+  else {
+    ledcWrite(pin1, 0);
+    ledcWrite(pin2, 0);
   }
 }
 
 void stopMotors() {
   setMotor(LEFT_IN1_PIN, LEFT_IN2_PIN, 0);
   setMotor(RIGHT_IN1_PIN, RIGHT_IN2_PIN, 0);
-  testRunning = false;
+
+  driveRunning = false;
 }
 
-void startTest(int leftSpeed, int rightSpeed) {
+void startDrive(int leftSpeed, int rightSpeed) {
+  // Stop previous movement first.
+  stopMotors();
+
   setMotor(LEFT_IN1_PIN, LEFT_IN2_PIN, leftSpeed);
   setMotor(RIGHT_IN1_PIN, RIGHT_IN2_PIN, rightSpeed);
 
-  testStartedAt = millis();
-  testRunning = true;
+  driveStartedAt = millis();
+  driveRunning = true;
 
-  Serial.printf("Running: LEFT %d%% | RIGHT %d%% (maximum 2 seconds)\n",
-                leftSpeed, rightSpeed);
+  Serial.printf(
+      "DRIVE: LEFT %d%% | RIGHT %d%% | 2 seconds\n",
+      leftSpeed, rightSpeed
+  );
 }
+
+// ---------------- SERVO CONTROL ----------------
+
+bool writeServoAngle(uint8_t pin, int angle) {
+  angle = constrain(angle, 0, 180);
+
+  uint16_t pulseUs =
+      SERVO_MIN_PULSE_US +
+      ((uint32_t)angle *
+       (SERVO_MAX_PULSE_US - SERVO_MIN_PULSE_US)) / 180UL;
+
+  return ledcWrite(pin, servoPulseToDuty(pulseUs));
+}
+
+void stopServos() {
+  armDirection = 0;
+  bucketDirection = 0;
+
+  // PWM remains active, holding the current positions.
+}
+
+void startArmMovement(bool up) {
+  bucketDirection = 0;
+
+  armDirection = up ? 1 : -1;
+  armLastStep = millis();
+
+  Serial.printf("ARM: %s from %d degrees\n",
+                up ? "UP" : "DOWN", armAngle);
+}
+
+void startBucketMovement(bool up) {
+  armDirection = 0;
+
+  bucketDirection = up ? 1 : -1;
+  bucketLastStep = millis();
+
+  Serial.printf("BUCKET: %s from %d degrees\n",
+                up ? "UP" : "DOWN", bucketAngle);
+}
+
+void updateServos() {
+  uint32_t now = millis();
+
+  if (armDirection != 0 &&
+      now - armLastStep >= SERVO_STEP_INTERVAL_MS) {
+
+    armLastStep = now;
+
+    int nextAngle = armAngle + armDirection;
+
+    if (nextAngle < SERVO_MIN_ANGLE ||
+        nextAngle > SERVO_MAX_ANGLE) {
+
+      armDirection = 0;
+      Serial.println("ARM: software limit reached.");
+    }
+    else {
+      armAngle = nextAngle;
+      writeServoAngle(ARM_SERVO_PIN, armAngle);
+    }
+  }
+
+  if (bucketDirection != 0 &&
+      now - bucketLastStep >= SERVO_STEP_INTERVAL_MS) {
+
+    bucketLastStep = now;
+
+    int nextAngle = bucketAngle + bucketDirection;
+
+    if (nextAngle < SERVO_MIN_ANGLE ||
+        nextAngle > SERVO_MAX_ANGLE) {
+
+      bucketDirection = 0;
+      Serial.println("BUCKET: software limit reached.");
+    }
+    else {
+      bucketAngle = nextAngle;
+      writeServoAngle(BUCKET_SERVO_PIN, bucketAngle);
+    }
+  }
+}
+
+// ---------------- STOP ALL ----------------
+
+void stopAll() {
+  stopMotors();
+  stopServos();
+
+  Serial.println("STOP: motors and servo movements stopped.");
+}
+
+// ---------------- SERIAL MENU ----------------
 
 void printMenu() {
   Serial.println();
-  Serial.println("MINI-SKIDSTER DRV8833 TEST");
-  Serial.println("1 = LEFT +50%, RIGHT +50%");
-  Serial.println("2 = LEFT -50%, RIGHT -50%");
-  Serial.println("3 = LEFT +50%, RIGHT -30%");
-  Serial.println("4 = LEFT -50%, RIGHT +30%");
-  Serial.println("0 = STOP immediately");
-  Serial.println("Each movement has a 2-second automatic stop.");
+  Serial.println("==================================");
+  Serial.println("       MINI-SKIDSTER TEST");
+  Serial.println("==================================");
+
+  Serial.println("W = Forward 70% (2 seconds)");
+  Serial.println("S = Backward 70% (2 seconds)");
+  Serial.println("A = Pivot LEFT 70% (2 seconds)");
+  Serial.println("D = Pivot RIGHT 70% (2 seconds)");
+
+  Serial.println();
+  Serial.println("O = Arm UP");
+  Serial.println("K = Arm DOWN");
+  Serial.println("I = Bucket DOWN");
+  Serial.println("L = Bucket UP");
+
+  Serial.println();
+  Serial.println("0 = STOP ALL");
+
+  Serial.printf("Arm position: %d degrees\n", armAngle);
+  Serial.printf("Bucket position: %d degrees\n", bucketAngle);
+  Serial.printf("Servo limits: %d to %d degrees\n",
+                SERVO_MIN_ANGLE, SERVO_MAX_ANGLE);
+
+  Serial.println("==================================");
   Serial.println();
 }
+
+// ---------------- SETUP ----------------
 
 void setup() {
   Serial.begin(115200);
   delay(500);
 
-  const bool pwmOk =
-      ledcAttach(LEFT_IN1_PIN, PWM_FREQUENCY_HZ, PWM_RESOLUTION_BITS) &
-      ledcAttach(LEFT_IN2_PIN, PWM_FREQUENCY_HZ, PWM_RESOLUTION_BITS) &
-      ledcAttach(RIGHT_IN1_PIN, PWM_FREQUENCY_HZ, PWM_RESOLUTION_BITS) &
-      ledcAttach(RIGHT_IN2_PIN, PWM_FREQUENCY_HZ, PWM_RESOLUTION_BITS);
+  bool pwmOk = true;
+
+  pwmOk &= ledcAttach(
+      LEFT_IN1_PIN,
+      MOTOR_PWM_FREQUENCY_HZ,
+      MOTOR_PWM_RESOLUTION
+  );
+
+  pwmOk &= ledcAttach(
+      LEFT_IN2_PIN,
+      MOTOR_PWM_FREQUENCY_HZ,
+      MOTOR_PWM_RESOLUTION
+  );
+
+  pwmOk &= ledcAttach(
+      RIGHT_IN1_PIN,
+      MOTOR_PWM_FREQUENCY_HZ,
+      MOTOR_PWM_RESOLUTION
+  );
+
+  pwmOk &= ledcAttach(
+      RIGHT_IN2_PIN,
+      MOTOR_PWM_FREQUENCY_HZ,
+      MOTOR_PWM_RESOLUTION
+  );
+
+  pwmOk &= ledcAttach(
+      ARM_SERVO_PIN,
+      SERVO_PWM_FREQUENCY_HZ,
+      SERVO_PWM_RESOLUTION
+  );
+
+  pwmOk &= ledcAttach(
+      BUCKET_SERVO_PIN,
+      SERVO_PWM_FREQUENCY_HZ,
+      SERVO_PWM_RESOLUTION
+  );
 
   if (!pwmOk) {
-    Serial.println("ERROR: One or more PWM channels could not be initialized.");
+    Serial.println("ERROR: PWM initialization failed.");
+
     while (true) {
       delay(1000);
     }
   }
 
-  stopMotors();
-  Serial.println("PWM initialized: 20 kHz, 8-bit.");
+  stopAll();
+
+  // Initialize both servos at their zero positions.
+  writeServoAngle(ARM_SERVO_PIN, armAngle);
+  writeServoAngle(BUCKET_SERVO_PIN, bucketAngle);
+
+  Serial.println("PWM initialization successful.");
   printMenu();
 }
+
+// ---------------- MAIN LOOP ----------------
 
 void loop() {
   static char inputBuffer[16];
   static uint8_t inputLength = 0;
 
   while (Serial.available() > 0) {
-    const char incoming = (char)Serial.read();
+    char incoming = Serial.read();
 
     if (incoming == '\r' || incoming == '\n') {
       if (inputLength > 0) {
         inputBuffer[inputLength] = '\0';
 
-        switch (inputBuffer[0]) {
-          case '1':
-            startTest(50, 50);
+        char command = toupper(inputBuffer[0]);
+
+        switch (command) {
+          case 'W':
+            stopAll();
+            startDrive(
+                MOTOR_SPEED_PERCENT,
+                MOTOR_SPEED_PERCENT
+            );
             break;
-          case '2':
-            startTest(-50, -50);
+
+          case 'S':
+            stopAll();
+            startDrive(
+                -MOTOR_SPEED_PERCENT,
+                -MOTOR_SPEED_PERCENT
+            );
             break;
-          case '3':
-            startTest(50, -30);
+
+          case 'A':
+            stopAll();
+            startDrive(
+                -MOTOR_SPEED_PERCENT,
+                MOTOR_SPEED_PERCENT
+            );
             break;
-          case '4':
-            startTest(-50, 30);
+
+          case 'D':
+            stopAll();
+            startDrive(
+                MOTOR_SPEED_PERCENT,
+                -MOTOR_SPEED_PERCENT
+            );
             break;
-          case '0':
+
+          case 'O':
             stopMotors();
-            Serial.println("STOP: both motors stopped.");
+            startArmMovement(true);
             break;
+
+          case 'K':
+            stopMotors();
+            startArmMovement(false);
+            break;
+
+          case 'I':
+            stopMotors();
+            startBucketMovement(false);
+            break;
+
+          case 'L':
+            stopMotors();
+            startBucketMovement(true);
+            break;
+
+          case '0':
+            stopAll();
+            break;
+
           default:
-            Serial.println("Unknown command. Enter 0, 1, 2, 3 or 4.");
+            Serial.println("Unknown command.");
             break;
         }
 
         inputLength = 0;
       }
-    } else if (inputLength < sizeof(inputBuffer) - 1) {
+    }
+    else if (inputLength < sizeof(inputBuffer) - 1) {
       inputBuffer[inputLength++] = incoming;
-    } else {
+    }
+    else {
       inputLength = 0;
-      Serial.println("Input too long. Command discarded.");
+      Serial.println("Input too long. Discarded.");
     }
   }
 
-  if (testRunning && (uint32_t)(millis() - testStartedAt) >= TEST_DURATION_MS) {
+  // Automatic motor stop.
+  if (driveRunning &&
+      (uint32_t)(millis() - driveStartedAt) >= DRIVE_DURATION_MS) {
+
     stopMotors();
-    Serial.println("Automatic stop: test duration completed.");
+    Serial.println("DRIVE: automatic 2-second stop.");
   }
+
+  // Non-blocking servo movement.
+  updateServos();
 }
