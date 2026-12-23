@@ -79,6 +79,28 @@ Examples:
 - Method: `GET`
 - Returns plain text containing Wi-Fi state, IP address, RSSI and firmware version.
 
+### POST /debug-log
+
+- URL: `http://<ESP32-IP>/debug-log`
+- Method: `POST`
+- Content-Type: `text/plain`
+- Body: plain-text diagnostic log; angle brackets and vehicle command syntax are not required.
+- Maximum body size: **16,384 bytes (16 KiB)**.
+
+This endpoint is intended for transferring the MIT App Inventor app's saved timing/debug log to the ESP32 Serial Monitor. It prints the received text between `APP DEBUG LOG BEGIN` and `APP DEBUG LOG END` markers, followed by the received byte count.
+
+The debug-log endpoint is separate from `POST /command`. It does **not** call CommandProcessor and cannot execute vehicle commands. A successful upload returns HTTP 200 with a response in the form `DEBUG_LOG_RECEIVED|<byte-count>`. Missing or empty bodies are rejected; payloads larger than 16 KiB receive HTTP 413.
+
+Example test using curl:
+
+```bash
+curl -X POST "http://<ESP32-IP>/debug-log" \
+  -H "Content-Type: text/plain" \
+  --data-binary "@timing_log.txt"
+```
+
+Open the ESP32 Serial Monitor at 115200 baud before sending the request to inspect the uploaded log.
+
 ## Drive command interpretation
 
 The command parser splits once at the first colon, matching OLIVER's protocol convention.
@@ -148,7 +170,6 @@ A fresh BLE `SCAN_WIFI` request cancels any current connection or pending retry,
 
 The LEDs on PWM pins may appear dimmer at lower duty values. Servo commands now drive GPIO 18 (arm) and GPIO 19 (bucket).
 
-
 ## Servo GPIO control - dev.17
 
 - Arm servo (FS9225M) signal: GPIO 18.
@@ -162,10 +183,9 @@ The LEDs on PWM pins may appear dimmer at lower duty values. Servo commands now 
 Connect servo signal to its assigned GPIO. Power the servo from a regulated external supply, not from an ESP32 GPIO or 3.3 V pin. Connect the servo supply ground to ESP32 GND. Initially test one servo at a time with the horn/linkage removed and the drive motors disconnected. Establish safe mechanical travel before reconnecting linkages; 0-180 degrees is only the initial software range and may exceed safe travel for the mechanism.
 
 Test sequence after compiling and uploading with servos disconnected:
-1. Connect the arm servo supply and common ground; send <ARM:90>, <ARM:60>, <ARM:90>.
-2. Connect the bucket servo; send <BUCKET:90>, <BUCKET:60>, <BUCKET:90>.
+1. Connect the arm servo supply and common ground; send `<ARM:90>`, `<ARM:60>`, `<ARM:90>`.
+2. Connect the bucket servo; send `<BUCKET:90>`, `<BUCKET:60>`, `<BUCKET:90>`.
 3. Confirm existing DRIVE and STOP LED tests still behave as in dev.16.
-
 
 ## Servo press-and-hold control — dev.18
 
@@ -200,7 +220,6 @@ Direct angle commands `<ARM:angle>` and `<BUCKET:angle>` remain available for co
 
 Implementation and test report: `TEST_REPORTS/1.0.0-dev.18-press-hold-servo-control.md`. Hardware validation is pending.
 
-
 ## Drive press-and-hold safety — dev.18
 
 The four drive controls use the existing speed values and command frames:
@@ -215,7 +234,6 @@ The four drive controls use the existing speed values and command frames:
 The app repeats the active DRIVE command every **200 ms** while a button is held. On release it sends **`<STOP>`** immediately. Firmware independently stops both motors if no DRIVE command is received for **600 ms**. A new valid DRIVE command refreshes the timeout. `<DRIVE:0>` and `<STOP>` stop both motors immediately.
 
 The servo controls retain their independent ARM/BUCKET movement commands and 600 ms timeout. Drive timeout does not stop or alter either servo; servo timeout does not stop the drive motors.
-
 
 ## Board-specific firmware plan
 
