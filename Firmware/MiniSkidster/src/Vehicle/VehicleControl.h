@@ -9,7 +9,6 @@ public:
   void setDriveSpeeds(int leftSpeed, int rightSpeed);
   void stop();
   void emergencyStopAll();
-  void refreshActiveControlTimeouts();
   bool setArmAngle(int angle);
   bool setBucketAngle(int angle);
   bool startArmMovement(bool up);
@@ -22,6 +21,4 @@ private:
   MotorDriver leftMotor_;
   MotorDriver rightMotor_;
   ServoControl servoControl_;
-  bool driveActive_ = false;
-  uint32_t driveLastCommandAt_ = 0;
 };

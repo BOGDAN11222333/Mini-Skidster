@@ -117,13 +117,13 @@ void HttpCommandServer::handleCommand() {
 }
 
 void HttpCommandServer::handleKeepAlive() {
-  if (server_.hasArg("plain") && !server_.arg("plain").isEmpty()) {
-    server_.send(400, "text/plain", "ERROR|INVALID_KEEPALIVE_BODY");
+  if (!server_.hasArg("plain") || server_.arg("plain").isEmpty()) {
+    server_.send(400, "text/plain", "ERROR|MISSING_KEEPALIVE_BODY");
     return;
   }
-
-  const String response = commandProcessor_.processKeepAlive();
-  server_.send(200, "text/plain", response);
+  const String response = commandProcessor_.processKeepAlive(server_.arg("plain"));
+  const bool isError = response.startsWith("ERROR|");
+  server_.send(isError ? 400 : 200, "text/plain", response);
 }
 
 void HttpCommandServer::handleDebugLog() {

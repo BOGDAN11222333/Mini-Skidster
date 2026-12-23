@@ -8,14 +8,26 @@ bool CommandProcessor::begin() {
   return vehicleReady;
 }
 void CommandProcessor::update() {
-  vehicleControl_.update();
   safetyManager_.update();
+  vehicleControl_.update();
 }
 void CommandProcessor::setWiFiManager(WiFiManager* manager) {
   wifiManager_ = manager;
 }
-String CommandProcessor::processKeepAlive() {
-  safetyManager_.onKeepAlive();
+String CommandProcessor::processKeepAlive(const String& body) {
+  String fields = body; fields.trim();
+  const int firstComma = fields.indexOf(',');
+  const int secondComma = firstComma < 0 ? -1 : fields.indexOf(',', firstComma + 1);
+  if (firstComma < 0 || secondComma < 0 || fields.indexOf(',', secondComma + 1) >= 0)
+    return "ERROR|INVALID_KEEPALIVE_BODY";
+  const String driveField = fields.substring(0, firstComma);
+  const String armField = fields.substring(firstComma + 1, secondComma);
+  const String bucketField = fields.substring(secondComma + 1);
+  if ((driveField != "DRIVE=0" && driveField != "DRIVE=1") ||
+      (armField != "ARM=0" && armField != "ARM=1") ||
+      (bucketField != "BUCKET=0" && bucketField != "BUCKET=1"))
+    return "ERROR|INVALID_KEEPALIVE_BODY";
+  safetyManager_.onKeepAlive(driveField == "DRIVE=1", armField == "ARM=1", bucketField == "BUCKET=1");
   return "KEEPALIVE|CONNECTED";
 }
 bool CommandProcessor::isPhoneConnected() const {
@@ -46,13 +58,10 @@ String CommandProcessor::processCommand(const String& payload) {
   if (command == "STOP") {
     if (!data.isEmpty()) return "ERROR|INVALID_FORMAT";
     vehicleControl_.stop();
+    safetyManager_.setDriveActive(false);
     return "PARSED|STOP";
   }
-  if (command == "HEARTBEAT") {
-    if (!data.isEmpty()) return "ERROR|INVALID_FORMAT";
-    vehicleControl_.refreshActiveControlTimeouts();
-    return "PARSED|HEARTBEAT";
-  }
+  if (command == "HEARTBEAT") return "ERROR|USE_KEEPALIVE";
   if (command == "STATUS") return data.isEmpty() ? "PARSED|STATUS" : "ERROR|INVALID_FORMAT";
   if (command == "SCAN_WIFI") {
     if (!data.isEmpty()) return "ERROR|INVALID_FORMAT";
@@ -84,6 +93,7 @@ String CommandProcessor::processCommand(const String& payload) {
     if ((leftSpeed != 0 || rightSpeed != 0) && !safetyManager_.isPhoneConnected())
       return "ERROR|PHONE_DISCONNECTED";
     vehicleControl_.setDriveSpeeds(leftSpeed, rightSpeed);
+    safetyManager_.setDriveActive(leftSpeed != 0 || rightSpeed != 0);
     return "PARSED|DRIVE|" + String(leftSpeed) + "|" + String(rightSpeed);
   }
   if (command == "ARM_MOVE" || command == "BUCKET_MOVE") {
@@ -93,12 +103,14 @@ String CommandProcessor::processCommand(const String& payload) {
     const bool ok = command == "ARM_MOVE" ? vehicleControl_.startArmMovement(up)
                                            : vehicleControl_.startBucketMovement(up);
     if (!ok) return "ERROR|SERVO_ATTACH_FAILED";
+    if (command == "ARM_MOVE") safetyManager_.setArmActive(true);
+    else safetyManager_.setBucketActive(true);
     return "PARSED|" + command + "|" + data;
   }
   if (command == "ARM_STOP" || command == "BUCKET_STOP") {
     if (!data.isEmpty()) return "ERROR|INVALID_FORMAT";
-    if (command == "ARM_STOP") vehicleControl_.stopArmMovement();
-    else vehicleControl_.stopBucketMovement();
+    if (command == "ARM_STOP") { vehicleControl_.stopArmMovement(); safetyManager_.setArmActive(false); }
+    else { vehicleControl_.stopBucketMovement(); safetyManager_.setBucketActive(false); }
     return "PARSED|" + command;
   }
   // Direct angle commands are retained for diagnostics, but require a live phone link.
@@ -110,6 +122,8 @@ String CommandProcessor::processCommand(const String& payload) {
     const bool ok = command == "ARM" ? vehicleControl_.setArmAngle(angle)
                                      : vehicleControl_.setBucketAngle(angle);
     if (!ok) return "ERROR|SERVO_ATTACH_FAILED";
+    if (command == "ARM") safetyManager_.setArmActive(false);
+    else safetyManager_.setBucketActive(false);
     return "PARSED|" + command + "|" + String(angle);
   }
   return "ERROR|UNKNOWN_COMMAND";

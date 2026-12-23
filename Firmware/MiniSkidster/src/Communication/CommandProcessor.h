@@ -11,7 +11,7 @@ public:
   void setWiFiManager(WiFiManager* manager);
   String processCommand(const String& payload);
   String processProvisioningCommand(const String& payload);
-  String processKeepAlive();
+  String processKeepAlive(const String& body);
   bool isPhoneConnected() const;
 private:
   WiFiManager* wifiManager_ = nullptr;
