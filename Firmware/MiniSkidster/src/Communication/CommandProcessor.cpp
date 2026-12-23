@@ -1,9 +1,26 @@
 #include "CommandProcessor.h"
 #include "WiFiManager.h"
-bool CommandProcessor::begin() { return vehicleControl_.begin(); }
-void CommandProcessor::update() { vehicleControl_.update(); }
-void CommandProcessor::setWiFiManager(WiFiManager* manager) { wifiManager_ = manager; }
-
+CommandProcessor::CommandProcessor()
+    : safetyManager_(vehicleControl_) {}
+bool CommandProcessor::begin() {
+  const bool vehicleReady = vehicleControl_.begin();
+  safetyManager_.begin();
+  return vehicleReady;
+}
+void CommandProcessor::update() {
+  vehicleControl_.update();
+  safetyManager_.update();
+}
+void CommandProcessor::setWiFiManager(WiFiManager* manager) {
+  wifiManager_ = manager;
+}
+String CommandProcessor::processKeepAlive() {
+  safetyManager_.onKeepAlive();
+  return "KEEPALIVE|CONNECTED";
+}
+bool CommandProcessor::isPhoneConnected() const {
+  return safetyManager_.isPhoneConnected();
+}
 String CommandProcessor::processProvisioningCommand(const String& payload) {
   String command = payload;
   const int separator = command.indexOf(':');
@@ -12,7 +29,6 @@ String CommandProcessor::processProvisioningCommand(const String& payload) {
   if (command != "SCAN_WIFI" && command != "WIFI_CONNECT") return "ERROR|BLE_PROVISIONING_ONLY";
   return processCommand(payload);
 }
-
 String CommandProcessor::processCommand(const String& payload) {
   String command = payload, data;
   command.trim();
@@ -25,7 +41,6 @@ String CommandProcessor::processCommand(const String& payload) {
   }
   Serial.print("[CMD] Command: "); Serial.println(command);
   Serial.print("[CMD] Data: "); Serial.println(data);
-
   if (command == "PING") return data.isEmpty() ? "PONG" : "ERROR|INVALID_FORMAT";
   if (command == "ECHO") return "ECHO|" + data;
   if (command == "STOP") {
@@ -66,11 +81,14 @@ String CommandProcessor::processCommand(const String& payload) {
     }
     if (leftSpeed < -100 || leftSpeed > 100 || rightSpeed < -100 || rightSpeed > 100)
       return "ERROR|INVALID_PARAMETER";
+    if ((leftSpeed != 0 || rightSpeed != 0) && !safetyManager_.isPhoneConnected())
+      return "ERROR|PHONE_DISCONNECTED";
     vehicleControl_.setDriveSpeeds(leftSpeed, rightSpeed);
     return "PARSED|DRIVE|" + String(leftSpeed) + "|" + String(rightSpeed);
   }
   if (command == "ARM_MOVE" || command == "BUCKET_MOVE") {
     if (data != "UP" && data != "DOWN") return "ERROR|INVALID_PARAMETER";
+    if (!safetyManager_.isPhoneConnected()) return "ERROR|PHONE_DISCONNECTED";
     const bool up = data == "UP";
     const bool ok = command == "ARM_MOVE" ? vehicleControl_.startArmMovement(up)
                                            : vehicleControl_.startBucketMovement(up);
@@ -83,12 +101,12 @@ String CommandProcessor::processCommand(const String& payload) {
     else vehicleControl_.stopBucketMovement();
     return "PARSED|" + command;
   }
-  // Retained for controlled diagnostics/calibration; each direct angle
-  // command cancels incremental movement of that same servo.
+  // Direct angle commands are retained for diagnostics, but require a live phone link.
   if (command == "ARM" || command == "BUCKET") {
     int angle = 0;
     if (!parseInteger(data, angle)) return "ERROR|INVALID_FORMAT";
     if (angle < 0 || angle > 180) return "ERROR|INVALID_PARAMETER";
+    if (!safetyManager_.isPhoneConnected()) return "ERROR|PHONE_DISCONNECTED";
     const bool ok = command == "ARM" ? vehicleControl_.setArmAngle(angle)
                                      : vehicleControl_.setBucketAngle(angle);
     if (!ok) return "ERROR|SERVO_ATTACH_FAILED";
@@ -96,7 +114,6 @@ String CommandProcessor::processCommand(const String& payload) {
   }
   return "ERROR|UNKNOWN_COMMAND";
 }
-
 bool CommandProcessor::parseInteger(const String& text, int& value) const {
   String number = text; number.trim();
   if (number.isEmpty() || number.length() > 4) return false;

@@ -11,7 +11,7 @@ Firmware for the MiniSkidster RC skid-steer vehicle, based on the classic ESP32 
 
 ## Current development stage
 
-**Stage 2.7 – Press-and-hold vehicle controls (ESP32 DevKit build 1.0.0-dev.19)**
+**Architecture 2.0 – Step 1: global phone-connection supervision (firmware 2.0.0-dev.1)**
 
 Communication remains unchanged:
 
@@ -21,7 +21,7 @@ Communication remains unchanged:
 4. **CommandProcessor** performs OLIVER-style COMMAND:DATA parsing and dispatches validated vehicle commands.
 5. **VehicleControl** coordinates left and right drive channels.
 6. **MotorDriver** applies the requested direction and PWM values to the four motor GPIOs.
-7. **VehicleControl** applies independent 600 ms keepalive timeouts to drive and servo movement.
+7. **SafetyManager** supervises the global phone connection and invokes the vehicle emergency stop after 600 ms without keepalive. The existing independent drive and servo timeouts remain temporarily.
 
 BLE is used for discovery and Wi-Fi provisioning. Vehicle commands from the MIT app use HTTP over the local Wi-Fi network.
 
@@ -50,6 +50,16 @@ Use one resistor per LED. Do not connect an LED directly to a GPIO. Keep the DRV
 A lit LED indicates that its GPIO is being driven HIGH/PWM. At lower speed percentages the LED may appear dimmer because the output is PWM.
 
 ## HTTP API
+
+### POST /keepalive
+
+- URL: `http://<ESP32-IP>/keepalive`
+- Method: `POST`
+- Body: empty.
+- Success response: `KEEPALIVE|CONNECTED`.
+
+The app should send this request periodically while connected (target interval 200 ms). Each request renews the global 600 ms phone-connection timer and refreshes the existing timeout timers of controls that are already active. Keepalive never starts movement or reactivates a stopped control. If keepalive is absent for 600 ms, the ESP32 marks the phone disconnected, stops both drive motors and freezes incremental arm and bucket movement. A later keepalive restores the connection state but does not restart movement; a new operator command is required.
+
 
 ### POST /command
 
@@ -111,7 +121,7 @@ The command parser splits once at the first colon, matching OLIVER's protocol co
 - `<DRIVE:0>`: both sides zero.
 - `<STOP>`: both sides zero.
 
-Each side accepts a signed value from −100 to +100. A single value is applied to both sides; two comma-separated values allow independent skid-steer control. During press-and-hold driving, the app repeats the active DRIVE command every 200 ms. If no DRIVE keepalive arrives for 600 ms, firmware stops both motors. `<DRIVE:0>` and `<STOP>` stop immediately.
+Each side accepts a signed value from −100 to +100. A single value is applied to both sides; two comma-separated values allow independent skid-steer control. Non-zero DRIVE commands are accepted only while the phone connection is active. The new global keepalive supervises the phone link; the existing 600 ms DRIVE timeout remains as an additional temporary safeguard. `<DRIVE:0>` and `<STOP>` stop immediately, including while the phone is disconnected.
 
 ## DRV8833 output model
 
@@ -200,7 +210,7 @@ The arm and bucket have independent press-and-hold commands over the existing HT
 | Hold BUCKET DOWN | `<BUCKET_MOVE:DOWN>` |
 | Release either BUCKET button | `<BUCKET_STOP>` |
 
-The app repeats the relevant MOVE command every **200 ms** while held and sends STOP immediately on release. Firmware changes the target by **1 degree every 20 ms** while the movement command remains active. If no keepalive arrives for **600 ms**, the firmware freezes that servo's target. Arm and bucket movement are independent. Sending the opposite MOVE command reverses direction immediately.
+The app sends MOVE when the control is activated and STOP on release. Firmware changes the target by **1 degree every 20 ms** while the movement command remains active. The global phone timeout and the existing per-servo 600 ms timeout both freeze incremental movement when their respective supervision expires. Arm and bucket movement are independent. Sending the opposite MOVE command reverses direction immediately.
 
 STOP freezes target movement; it does not cut servo power or PWM. The servo continues receiving its 50 Hz position-hold signal. The first movement command attaches PWM and establishes a software starting target of 90 degrees.
 

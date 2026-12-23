@@ -1,6 +1,6 @@
 #pragma once
 #include <Arduino.h>
-#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.19"
+#define MINISKIDSTER_FIRMWARE_VERSION "2.0.0-dev.1"
 #define MINISKIDSTER_BOARD_NAME "Classic ESP32 DevKit"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 #define MINISKIDSTER_BLE_DEVICE_NAME "MiniSkidster"
@@ -24,6 +24,7 @@ constexpr uint8_t SERVO_MOVE_STEP_DEG = 1;
 constexpr uint16_t SERVO_MOVE_INTERVAL_MS = 20;
 constexpr uint16_t SERVO_COMMAND_TIMEOUT_MS = 600;
 constexpr uint16_t DRIVE_COMMAND_TIMEOUT_MS = 600;
+constexpr uint16_t PHONE_CONNECTION_TIMEOUT_MS = 600;
 // Provisional limits pending unloaded mechanical travel calibration.
 constexpr uint8_t SERVO_MIN_ANGLE_DEG = 20;
 constexpr uint8_t SERVO_MAX_ANGLE_DEG = 160;
