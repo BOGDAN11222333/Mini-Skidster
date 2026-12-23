@@ -126,9 +126,9 @@ void HttpCommandServer::handleDebugLog() {
   }
 
   // Keep diagnostic uploads bounded; this endpoint never executes commands.
-  if (logText.length() > 4096) {
+  if (logText.length() > 16384) {
     server_.send(413, "text/plain", "ERROR|DEBUG_LOG_TOO_LARGE");
-    Serial.println("[DEBUG LOG] Rejected: payload exceeds 4096 bytes.");
+    Serial.println("[DEBUG LOG] Rejected: payload exceeds 16384 bytes.");
     return;
   }
 
