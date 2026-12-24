@@ -1,6 +1,6 @@
 #pragma once
 #include <Arduino.h>
-#define MINISKIDSTER_FIRMWARE_VERSION "2.0.0-dev.3"
+#define MINISKIDSTER_FIRMWARE_VERSION "2.0.0-dev.4"
 #define MINISKIDSTER_BOARD_NAME "Classic ESP32 DevKit"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 #define MINISKIDSTER_BLE_DEVICE_NAME "MiniSkidster"
