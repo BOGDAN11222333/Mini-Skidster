@@ -2,7 +2,7 @@
 #include "../Config/Config.h"
 SafetyManager::SafetyManager(VehicleControl& vehicleControl) : vehicleControl_(vehicleControl) {}
 void SafetyManager::begin() {
-  phoneConnected_ = false; lastKeepAliveAt_ = 0;
+  phoneConnected_ = false; lastKeepAliveAt_ = 0; hasKeepAliveTimestamp_ = false;
   driveActive_ = armActive_ = bucketActive_ = false;
   Serial.println("[SAFETY] Phone and independent control leases ready; waiting for keepalive.");
 }
@@ -14,7 +14,10 @@ void SafetyManager::stopAllForPhoneTimeout() {
 void SafetyManager::update() {
   if (!phoneConnected_) return;
   const uint32_t now = millis();
-  if (now - lastKeepAliveAt_ >= MiniSkidsterConfig::PHONE_CONNECTION_TIMEOUT_MS) {
+  const uint32_t phoneElapsed = now - lastKeepAliveAt_;
+  if (phoneElapsed >= MiniSkidsterConfig::PHONE_CONNECTION_TIMEOUT_MS) {
+    Serial.print("[SAFETY] Phone timeout detected; elapsed since last keepalive = ");
+    Serial.print(phoneElapsed); Serial.println(" ms.");
     stopAllForPhoneTimeout(); return;
   }
   if (driveActive_ && now - driveLastRenewedAt_ >= MiniSkidsterConfig::DRIVE_LEASE_TIMEOUT_MS) {
@@ -40,12 +43,23 @@ void SafetyManager::applyKeepAliveFlag(bool requested, bool& active, uint32_t& l
   } else lastRenewedAt = millis();
 }
 void SafetyManager::onKeepAlive(bool driveRequested, bool armRequested, bool bucketRequested) {
-  const uint32_t now = millis(); bool deadlineExpired = false;
-  if (phoneConnected_ && now - lastKeepAliveAt_ >= MiniSkidsterConfig::PHONE_CONNECTION_TIMEOUT_MS) {
+  const uint32_t now = millis();
+  const bool wasConnected = phoneConnected_;
+  const uint32_t interval = now - lastKeepAliveAt_;
+  bool deadlineExpired = false;
+  if (phoneConnected_ && interval >= MiniSkidsterConfig::PHONE_CONNECTION_TIMEOUT_MS) {
+    Serial.print("[SAFETY] Phone timeout detected on keepalive; elapsed since previous keepalive = ");
+    Serial.print(interval); Serial.println(" ms.");
     stopAllForPhoneTimeout(); deadlineExpired = true;
   }
+  Serial.print("[SAFETY] Keepalive received at "); Serial.print(now); Serial.print(" ms");
+  if (hasKeepAliveTimestamp_) {
+    Serial.print("; interval since previous keepalive = "); Serial.print(interval); Serial.println(" ms.");
+  } else {
+    Serial.println("; first keepalive timestamp.");
+  }
   const bool wasDisconnected = !phoneConnected_;
-  phoneConnected_ = true; lastKeepAliveAt_ = now;
+  phoneConnected_ = true; lastKeepAliveAt_ = now; hasKeepAliveTimestamp_ = true;
   if (!deadlineExpired) {
     applyKeepAliveFlag(driveRequested, driveActive_, driveLastRenewedAt_, &VehicleControl::stop, "DRIVE");
     applyKeepAliveFlag(armRequested, armActive_, armLastRenewedAt_, &VehicleControl::stopArmMovement, "ARM");

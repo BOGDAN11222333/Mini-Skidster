@@ -18,6 +18,7 @@ private:
   VehicleControl& vehicleControl_;
   bool phoneConnected_ = false;
   uint32_t lastKeepAliveAt_ = 0;
+  bool hasKeepAliveTimestamp_ = false;
   bool driveActive_ = false, armActive_ = false, bucketActive_ = false;
   uint32_t driveLastRenewedAt_ = 0, armLastRenewedAt_ = 0, bucketLastRenewedAt_ = 0;
 };
