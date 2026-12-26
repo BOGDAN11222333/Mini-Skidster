@@ -20,6 +20,7 @@ public:
 
 private:
   void handleCommand();
+  void handleKeepAlive();
   void handleDebugLog();
   void handleStatus();
   void handleNotFound();

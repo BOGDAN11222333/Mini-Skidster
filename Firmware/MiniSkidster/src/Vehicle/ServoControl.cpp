@@ -59,26 +59,25 @@ bool ServoControl::setBucketAngle(int angle) {
 }
 
 bool ServoControl::startMovement(uint8_t pin, bool& attached, int& angle, int8_t& direction,
-    uint32_t& lastCommandAt, uint32_t& lastStepAt, bool up, const char* name) {
+    uint32_t& lastStepAt, bool up, const char* name) {
   if (!attached) {
     angle = 90;
     if (!writeServoAngle(pin, attached, angle, name)) return false;
     Serial.print("[SERVO] "); Serial.print(name); Serial.println(" initialized at 90 degrees.");
   }
   direction = up ? 1 : -1;
-  lastCommandAt = millis();
-  lastStepAt = lastCommandAt;
+  lastStepAt = millis();
   Serial.print("[SERVO] "); Serial.print(name);
   Serial.println(up ? " movement UP active." : " movement DOWN active.");
   return true;
 }
 bool ServoControl::startArmMovement(bool up) {
   return startMovement(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, armAngle_,
-      armDirection_, armLastCommandAt_, armLastStepAt_, up, "ARM");
+      armDirection_, armLastStepAt_, up, "ARM");
 }
 bool ServoControl::startBucketMovement(bool up) {
   return startMovement(MiniSkidsterConfig::BUCKET_SERVO_PIN, bucketAttached_, bucketAngle_,
-      bucketDirection_, bucketLastCommandAt_, bucketLastStepAt_, up, "BUCKET");
+      bucketDirection_, bucketLastStepAt_, up, "BUCKET");
 }
 void ServoControl::stopMovement(int8_t& direction, const char* name) {
   if (direction == 0) return;
@@ -89,22 +88,10 @@ void ServoControl::stopMovement(int8_t& direction, const char* name) {
 void ServoControl::stopArmMovement() { stopMovement(armDirection_, "ARM"); }
 void ServoControl::stopBucketMovement() { stopMovement(bucketDirection_, "BUCKET"); }
 
-void ServoControl::refreshActiveMovementTimeouts() {
-  const uint32_t now = millis();
-  if (armDirection_ != 0) armLastCommandAt_ = now;
-  if (bucketDirection_ != 0) bucketLastCommandAt_ = now;
-}
-
 void ServoControl::updateMovement(uint8_t pin, bool attached, int& angle, int8_t& direction,
-    uint32_t& lastCommandAt, uint32_t& lastStepAt, const char* name) {
+    uint32_t& lastStepAt, const char* name) {
   if (direction == 0 || !attached) return;
   const uint32_t now = millis();
-  if (now - lastCommandAt >= MiniSkidsterConfig::SERVO_COMMAND_TIMEOUT_MS) {
-    direction = 0;
-    Serial.print("[SERVO] "); Serial.print(name);
-    Serial.println(" safety timeout; movement frozen.");
-    return;
-  }
   if (now - lastStepAt < MiniSkidsterConfig::SERVO_MOVE_INTERVAL_MS) return;
   lastStepAt = now;
   const int nextAngle = angle + direction * MiniSkidsterConfig::SERVO_MOVE_STEP_DEG;
@@ -125,7 +112,7 @@ void ServoControl::updateMovement(uint8_t pin, bool attached, int& angle, int8_t
 }
 void ServoControl::update() {
   updateMovement(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, armAngle_,
-      armDirection_, armLastCommandAt_, armLastStepAt_, "ARM");
+      armDirection_, armLastStepAt_, "ARM");
   updateMovement(MiniSkidsterConfig::BUCKET_SERVO_PIN, bucketAttached_, bucketAngle_,
-      bucketDirection_, bucketLastCommandAt_, bucketLastStepAt_, "BUCKET");
+      bucketDirection_, bucketLastStepAt_, "BUCKET");
 }
