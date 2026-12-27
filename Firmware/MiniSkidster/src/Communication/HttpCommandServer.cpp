@@ -57,7 +57,12 @@ void HttpCommandServer::update() {
       Serial.println("/command");
     }
 
+    const uint32_t handleStartUs = micros();
     server_.handleClient();
+    const uint32_t handleDurationUs = micros() - handleStartUs;
+    if (handleDurationUs > maxHandleClientDurationUs_) {
+      maxHandleClientDurationUs_ = handleDurationUs;
+    }
     return;
   }
 
@@ -66,6 +71,12 @@ void HttpCommandServer::update() {
     serverStarted_ = false;
     Serial.println("[HTTP] Wi-Fi disconnected; HTTP server stopped.");
   }
+}
+
+uint32_t HttpCommandServer::takeMaxHandleClientDurationUs() {
+  const uint32_t durationUs = maxHandleClientDurationUs_;
+  maxHandleClientDurationUs_ = 0;
+  return durationUs;
 }
 
 void HttpCommandServer::handleCommand() {
