@@ -11,7 +11,7 @@ Firmware for the MiniSkidster RC skid-steer vehicle, based on the classic ESP32 
 
 ## Current development stage
 
-**Architecture 2.0 – Step 2: centralized phone and control-lease supervision (firmware 2.0.0-dev.2)**
+**Architecture 2.0 – centralized phone and control-lease supervision (firmware 2.0.0-dev.6).**
 
 Communication remains unchanged:
 
@@ -60,7 +60,9 @@ A lit LED indicates that its GPIO is being driven HIGH/PWM. At lower speed perce
 - Success response: `KEEPALIVE|CONNECTED`.
 - The body reports which controls the app currently considers held. The ESP32 renews only leases that are already active and reported as active. A flag cannot start or reactivate a control. A reported inactive control is stopped immediately if its lease is active.
 
-The app should send this request periodically while connected (target interval 200 ms). Each request renews the global 600 ms phone-connection timer. It renews each independent 600 ms control lease only when that control is already active and its flag is 1. A flag of 0 stops an active control. A flag of 1 cannot start or reactivate a stopped or expired control. If keepalive is absent for 600 ms, the ESP32 marks the phone disconnected, clears all active leases, stops both drive motors and freezes incremental arm and bucket movement. A later keepalive restores the connection state but does not restart movement; a new operator command is required.
+The app sends this request periodically while the Wi-Fi control connection is active (target interval: **200 ms**). Each valid request renews the global 600 ms phone-connection timer. It also renews an independent 600 ms control lease only when that control is already active and its corresponding flag is `1`. A flag of `0` stops an active control. A flag of `1` cannot start or reactivate a stopped or expired control. If keepalive is absent for 600 ms, the ESP32 marks the phone disconnected, clears all active leases, stops both drive motors and freezes incremental arm and bucket movement. A later keepalive restores the connection state but does not restart movement; a new operator command is required.
+
+**Important:** Keepalive is a supervision/lease-renewal message, not a movement-start command. The app must send a control command when a button is pressed, then use keepalive to maintain that already-active control while the button remains held. Do not rely on keepalive alone to start movement.
 
 
 ### POST /command
@@ -212,7 +214,7 @@ The arm and bucket have independent press-and-hold commands over the existing HT
 | Hold BUCKET DOWN | `<BUCKET_MOVE:DOWN>` |
 | Release either BUCKET button | `<BUCKET_STOP>` |
 
-The app sends MOVE when the control is activated and STOP on release. Firmware changes the target by **1 degree every 20 ms** while the movement command remains active. SafetyManager supervises the independent 600 ms ARM and BUCKET leases, as well as the global phone connection timeout. Arm and bucket movement are independent. Sending the opposite MOVE command reverses direction immediately.
+The app sends the appropriate MOVE command once when the control is pressed and sends the matching STOP command immediately on release. While the button remains held, periodic keepalive requests report the corresponding flag as `1` (for example, `ARM=1`). The app must not repeatedly send MOVE commands as a substitute for keepalive. Firmware changes the target by **1 degree every 20 ms** while the movement command remains active. SafetyManager supervises the independent 600 ms ARM and BUCKET leases, as well as the global phone connection timeout. Arm and bucket movement are independent. Sending the opposite MOVE command reverses direction immediately.
 
 STOP freezes target movement; it does not cut servo power or PWM. The servo continues receiving its 50 Hz position-hold signal. The first movement command attaches PWM and establishes a software starting target of 90 degrees.
 
@@ -243,7 +245,7 @@ The four drive controls use the existing speed values and command frames:
 | LH | `<DRIVE:50,-30>` | `<STOP>` |
 | RH | `<DRIVE:-30,50>` | `<STOP>` |
 
-The app repeats the active DRIVE command every **200 ms** while a button is held. On release it sends **`<STOP>`** immediately. Firmware independently stops both motors if no DRIVE command is received for **600 ms**. A new valid DRIVE command refreshes the timeout. `<DRIVE:0>` and `<STOP>` stop both motors immediately.
+The app sends the relevant DRIVE command **once when a drive button is pressed**. While the button remains held, periodic keepalive requests report `DRIVE=1` and renew the already-active DRIVE lease; the app does **not** repeat the DRIVE command every 200 ms. On release it sends **`<STOP>`** immediately and subsequent keepalive requests report `DRIVE=0`. Firmware independently stops both motors if the DRIVE lease is not renewed within **600 ms**, or if the global phone connection times out. `<DRIVE:0>` and `<STOP>` stop both motors immediately.
 
 The servo controls retain their independent ARM/BUCKET movement commands and 600 ms timeout. Drive timeout does not stop or alter either servo; servo timeout does not stop the drive motors.
 
