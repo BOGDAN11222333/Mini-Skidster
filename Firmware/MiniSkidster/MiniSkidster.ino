@@ -20,6 +20,10 @@ void printStartupInformation();
 void setup() {
   Serial.begin(MINISKIDSTER_SERIAL_BAUD);
   delay(500);
+  pinMode(MiniSkidsterConfig::PHONE_STATUS_LED_PIN, OUTPUT);
+  pinMode(MiniSkidsterConfig::WIFI_STATUS_LED_PIN, OUTPUT);
+  digitalWrite(MiniSkidsterConfig::PHONE_STATUS_LED_PIN, LOW);
+  digitalWrite(MiniSkidsterConfig::WIFI_STATUS_LED_PIN, LOW);
   printStartupInformation();
   if (!commandProcessor.begin()) Serial.println("[SYSTEM] Vehicle GPIO/PWM initialization failed.");
   bleManager.setWiFiManager(&wifiManager);
@@ -29,13 +33,16 @@ void setup() {
   lastDiagnosticAtMs = millis();
   previousLoopStartUs = micros();
   Serial.println("[SYSTEM] Runtime diagnostics: every 5 seconds.");
+  Serial.println("[SYSTEM] Status LEDs: phone GPIO 32, Wi-Fi GPIO 33.");
   Serial.println("[SYSTEM] Startup complete.");
 }
 void loop() {
   const uint32_t loopStartUs = micros();
   if (previousLoopStartUs != 0) {
     const uint32_t loopGapUs = loopStartUs - previousLoopStartUs;
-    if (loopGapUs > maxLoopGapUs) maxLoopGapUs = loopGapUs;
+    if (loopGapUs > maxLoopGapUs) {
+      maxLoopGapUs = loopGapUs;
+    }
   }
   previousLoopStartUs = loopStartUs;
 
@@ -46,6 +53,11 @@ void loop() {
   wifiManager.update();
   httpCommandServer.update();
   commandProcessor.update();
+
+  digitalWrite(MiniSkidsterConfig::PHONE_STATUS_LED_PIN,
+               commandProcessor.isPhoneConnected() ? HIGH : LOW);
+  digitalWrite(MiniSkidsterConfig::WIFI_STATUS_LED_PIN,
+               wifiManager.isConnected() ? HIGH : LOW);
 
   const uint32_t nowMs = millis();
   if (nowMs - lastDiagnosticAtMs >= 5000) {

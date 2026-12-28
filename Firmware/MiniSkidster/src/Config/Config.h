@@ -1,6 +1,6 @@
 #pragma once
 #include <Arduino.h>
-#define MINISKIDSTER_FIRMWARE_VERSION "2.0.0-dev.5"
+#define MINISKIDSTER_FIRMWARE_VERSION "2.0.0-dev.6"
 #define MINISKIDSTER_BOARD_NAME "Classic ESP32 DevKit"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 #define MINISKIDSTER_BLE_DEVICE_NAME "MiniSkidster"
@@ -17,6 +17,8 @@ constexpr uint8_t MOTOR_RIGHT_IN1_PIN = 27;
 constexpr uint8_t MOTOR_RIGHT_IN2_PIN = 14;
 constexpr uint8_t ARM_SERVO_PIN = 18;
 constexpr uint8_t BUCKET_SERVO_PIN = 19;
+constexpr uint8_t PHONE_STATUS_LED_PIN = 32;
+constexpr uint8_t WIFI_STATUS_LED_PIN = 33;
 constexpr uint16_t SERVO_FREQUENCY_HZ = 50;
 constexpr uint16_t SERVO_MIN_PULSE_US = 500;
 constexpr uint16_t SERVO_MAX_PULSE_US = 2400;
