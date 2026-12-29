@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Remote Control Interface (780x360 Landscape)</title>
+
+  <style>
+    /* 1. THEME VARIABLES */
+    :root {
+      --bg-dark: #0f0f11;
+      --panel-bg: linear-gradient(180deg, #232327 0%, #141417 100%);
+      --btn-bg: radial-gradient(circle at 50% 30%, #2c2c31, #151518);
+      --neon-red: #ff2a2a;
+      --neon-glow: 0 0 8px rgba(255, 42, 42, 0.75);
+      --text-main: #ffffff;
+      --text-green: #2ee66b;
+      --border-subtle: #333338;
+    }
+
+    /* 2. GLOBAL RESET & TOUCH SETTINGS */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #000;
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    /* 3. MAIN APP CONTAINER (780 x 360 LANDSCAPE GRID) */
+    .controller-app {
+      width: 100%;
+      height: 100%;
+      max-width: 900px;
+      max-height: 420px;
+      background: radial-gradient(circle at 50% 50%, #1d1d20 0%, #0b0b0c 100%);
+      display: grid;
+      grid-template-rows: 16% 1fr;
+      gap: 6px;
+      padding: max(6px, env(safe-area-inset-top))
+               max(10px, env(safe-area-inset-right))
+               max(6px, env(safe-area-inset-bottom))
+               max(10px, env(safe-area-inset-left));
+    }
+
+    /* 4. TOP STATUS BAR */
+    .top-bar {
+      display: grid;
+      grid-template-columns: 1.1fr 2fr 1.1fr auto;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .status-card {
+      background: var(--panel-bg);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 10px;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .status-info {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      line-height: 1.15;
+    }
+
+    .status-title {
+      font-size: clamp(11px, 1.8vw, 14px);
+      font-weight: 700;
+    }
+
+    .status-sub {
+      font-size: clamp(9px, 1.4vw, 11px);
+      color: #ccc;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot-green {
+      width: 8px;
+      height: 8px;
+      background: var(--text-green);
+      border-radius: 50%;
+      box-shadow: 0 0 6px var(--text-green);
+      display: inline-block;
+    }
+
+    .text-green {
+      color: var(--text-green);
+      font-weight: 600;
+    }
+
+    .settings-btn {
+      aspect-ratio: 1 / 1;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    /* 5. MAIN CONTROL DECK */
+    .main-deck {
+      border: 2px solid var(--neon-red);
+      border-radius: 18px;
+      box-shadow: var(--neon-glow), inset 0 0 15px rgba(255, 42, 42, 0.15);
+      display: grid;
+      grid-template-columns: 1fr 0.85fr 1fr;
+      padding: 8px 12px;
+      gap: 8px;
+      background: repeating-radial-gradient(#161618 0, #161618 2px, #111113 2px, #111113 4px);
+    }
+
+    .ctrl-btn {
+      background: var(--btn-bg);
+      border: 1.5px solid var(--neon-red);
+      box-shadow: 0 0 6px rgba(255, 42, 42, 0.5), inset 0 1px 2px rgba(255, 255, 255, 0.15);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.93);
+      box-shadow: 0 0 14px var(--neon-red);
+    }
+
+    .circle-btn {
+      width: clamp(32px, 5vw, 42px);
+      height: clamp(32px, 5vw, 42px);
+      border-radius: 50%;
+      font-size: 15px;
+    }
+
+    /* 6. LEFT & RIGHT CONTROL ZONES */
+    .deck-side {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .side-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .dpad-area {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex: 1;
+      padding: 2px 0;
+    }
+
+    .dpad-ring {
+      width: clamp(118px, 19vw, 152px);
+      height: clamp(118px, 19vw, 152px);
+      border-radius: 50%;
+      background: radial-gradient(circle, #18181b 40%, #0d0d0f 100%);
+      border: 1.5px solid #2e2e34;
+      display: grid;
+      grid-template-areas:
+        ". up ."
+        "left . right"
+        ". down .";
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1fr;
+      padding: 5px;
+      place-items: center;
+      margin: 0 auto;
+    }
+
+    .dpad-btn {
+      width: clamp(32px, 4.8vw, 42px);
+      height: clamp(32px, 4.8vw, 42px);
+      border-radius: 10px;
+      font-size: 13px;
+    }
+
+    .dpad-up { grid-area: up; }
+    .dpad-down { grid-area: down; }
+    .dpad-left { grid-area: left; }
+    .dpad-right { grid-area: right; }
+
+    .pill-vertical {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      background: #151518;
+      border: 1px solid #333;
+      padding: 4px;
+      border-radius: 14px;
+    }
+
+    .mini-pill {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      font-size: 11px;
+    }
+
+    .stop-btn {
+      background: radial-gradient(circle, #ffe600, #d4b800);
+      border: 2px solid #fff;
+      color: #000;
+      font-weight: 900;
+      font-size: 8px;
+      flex-direction: column;
+      line-height: 1.05;
+    }
+
+    /* 7. BOTTOM SLIDER BARS */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: clamp(9px, 1.3vw, 11px);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .slider-track {
+      flex: 1;
+      height: 6px;
+      background: #0a0a0c;
+      border-radius: 4px;
+      border: 1px solid #333;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slider-fill {
+      position: absolute;
+      width: 55%;
+      height: 100%;
+      background: var(--neon-red);
+      box-shadow: var(--neon-glow);
+      border-radius: 4px;
+    }
+
+    .slider-knob {
+      position: relative;
+      z-index: 2;
+      background: #1d1d21;
+      border: 1.5px solid var(--neon-red);
+      box-shadow: var(--neon-glow);
+      border-radius: 12px;
+      padding: 2px 8px;
+      font-size: 9px;
+      color: #fff;
+    }
+
+    /* 8. CENTER CONSOLE */
+    .deck-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      border-left: 1px solid rgba(255, 42, 42, 0.25);
+      border-right: 1px solid rgba(255, 42, 42, 0.25);
+      padding: 0 8px;
+    }
+
+    .power-btn {
+      width: clamp(50px, 7.5vw, 66px);
+      height: clamp(34px, 5.5vw, 44px);
+      border-radius: 12px;
+      border-width: 2px;
+      font-size: 18px;
+    }
+
+    .speed-readout {
+      width: 100%;
+      flex: 1;
+      margin: 5px 0;
+      background: #09090b;
+      border: 1.5px solid var(--neon-red);
+      box-shadow: inset 0 0 12px rgba(255, 42, 42, 0.25);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .speed-value {
+      font-size: clamp(30px, 5vw, 44px);
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .info-badge {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      border: 1.5px solid var(--neon-red);
+      font-size: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+    }
+
+    .operate-btn {
+      width: 100%;
+      padding: 5px 0;
+      border-radius: 10px;
+      background: #141a16;
+      border: 1.5px solid #2e6f40;
+      color: var(--text-green);
+      font-weight: 800;
+      font-size: clamp(11px, 1.6vw, 13px);
+      letter-spacing: 1px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .brand-footer {
+      font-size: clamp(12px, 1.9vw, 15px);
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      margin-top: 3px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* 9. PORTRAIT ORIENTATION WARNING */
+    .rotate-notice { display: none; }
+
+    @media (orientation: portrait) {
+      .controller-app { display: none; }
+      .rotate-notice {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 24px;
+        gap: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="rotate-notice">
+    <h3>Rotate Device to Landscape</h3>
+    <p style="font-size: 14px; color: #aaa;">This control interface is designed for 780 &times; 360 horizontal view.</p>
+  </div>
+
+  <main class="controller-app">
+    <header class="top-bar">
+      <div class="status-card">
+        <span style="color:#2b8cff; font-weight:bold; font-size:18px;">&#x16D2;</span>
+        <div class="status-info">
+          <span class="status-title">BLE</span>
+          <span class="status-sub"><i class="dot-green"></i> Connected</span>
+        </div>
+      </div>
+
+      <div class="status-card">
+        <span style="background:#fff; color:#141417; border-radius:50%; width:20px; height:20px; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:12px;">i</span>
+        <div class="status-info">
+          <span class="status-title">General Information</span>
+          <span class="status-sub">Vehicle: <span class="text-green">Connected</span> &nbsp; Comm: <span class="text-green">OK</span></span>
+        </div>
+      </div>
+
+      <div class="status-card">
+        <span style="color:#28b8ff; font-size:16px;">&#x1F4F6;</span>
+        <div class="status-info">
+          <span class="status-title">Wi-Fi</span>
+          <span class="status-sub"><i class="dot-green"></i> Connected</span>
+        </div>
+      </div>
+
+      <button class="settings-btn" aria-label="Settings">&#x2699;</button>
+    </header>
+
+    <section class="main-deck">
+      <!-- LEFT CONTROL ZONE -->
+      <div class="deck-side">
+        <div class="side-top-row">
+          <button class="ctrl-btn circle-btn" aria-label="Horn">&#x1F4EF;</button>
+          <button class="ctrl-btn circle-btn" aria-label="Wiper">&#x1F327;</button>
+          <button class="ctrl-btn circle-btn" aria-label="Menu">&#x2630;</button>
+        </div>
+
+        <div class="dpad-area">
+          <button class="ctrl-btn circle-btn" style="align-self:flex-end;" aria-label="Aux">&#x21EA;</button>
+          <div class="dpad-ring">
+            <button class="ctrl-btn dpad-btn dpad-up" aria-label="Forward">&#x25B2;</button>
+            <button class="ctrl-btn dpad-btn dpad-left" aria-label="Turn Left">&#x25C0;</button>
+            <button class="ctrl-btn dpad-btn dpad-right" aria-label="Turn Right">&#x25B6;</button>
+            <button class="ctrl-btn dpad-btn dpad-down" aria-label="Reverse">&#x25BC;</button>
+          </div>
+          <div style="width:32px;"></div>
+        </div>
+
+        <div class="slider-row">
+          <span>MAX</span>
+          <div class="slider-track">
+            <div class="slider-fill"></div>
+            <span class="slider-knob">OFF</span>
+          </div>
+          <span>MAX</span>
+        </div>
+      </div>
+
+      <!-- CENTER CONSOLE -->
+      <div class="deck-center">
+        <button class="ctrl-btn power-btn" aria-label="Power">&#x23FB;</button>
+
+        <div class="speed-readout">
+          <span class="speed-value">0</span>
+          <span class="info-badge">i</span>
+        </div>
+
+        <button class="operate-btn">OPERATE</button>
+
+        <div class="brand-footer">
+          <span>Bobcat</span>
+        </div>
+      </div>
+
+      <!-- RIGHT CONTROL ZONE -->
+      <div class="deck-side">
+        <div class="side-top-row">
+          <button class="ctrl-btn circle-btn" aria-label="Gauge">&#x23F1;</button>
+          <div class="ctrl-btn" style="padding: 4px 10px; border-radius: 12px; font-size: 11px;">&laquo; &nbsp; &raquo;</div>
+          <button class="ctrl-btn circle-btn stop-btn" aria-label="Emergency Stop">
+            <span style="font-size:12px;">&#x26A0;</span>
+            <span>STOP</span>
+          </button>
+        </div>
+
+        <div class="dpad-area">
+          <div class="pill-vertical" style="align-self:flex-start;">
+            <button class="ctrl-btn mini-pill">&laquo;</button>
+            <button class="ctrl-btn mini-pill">&raquo;</button>
+          </div>
+
+          <div class="dpad-ring">
+            <button class="ctrl-btn dpad-btn dpad-up" aria-label="Boom Up">&#x25B2;</button>
+            <button class="ctrl-btn dpad-btn dpad-left" aria-label="Bucket Curl">&#x25C0;</button>
+            <button class="ctrl-btn dpad-btn dpad-right" aria-label="Bucket Dump">&#x25B6;</button>
+            <button class="ctrl-btn dpad-btn dpad-down" aria-label="Boom Down">&#x25BC;</button>
+          </div>
+
+          <div class="pill-vertical" style="align-self:flex-start;">
+            <button class="ctrl-btn mini-pill" aria-label="High Speed">&#x1F407;</button>
+            <button class="ctrl-btn mini-pill" aria-label="Low Speed">&#x1F422;</button>
+          </div>
+        </div>
+
+        <div class="slider-row">
+          <span>LOW</span>
+          <div class="slider-track">
+            <div class="slider-fill" style="width: 35%; left: 15%;"></div>
+            <span class="slider-knob">RPM</span>
+          </div>
+          <span>HIGH</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+</body>
+</html>
