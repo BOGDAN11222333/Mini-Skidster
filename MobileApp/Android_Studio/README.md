@@ -31,7 +31,7 @@ HTTP requests must be coordinated to prevent overlap and stale command queues. S
 
 ## Current development baseline
 
-This first foundation step creates a minimal, buildable Android application structure using Kotlin and Jetpack Compose. It does not yet implement vehicle controls, BLE, Wi-Fi, or HTTP communication.
+This first foundation step creates a minimal Android application structure using Kotlin and Jetpack Compose. It does not yet implement vehicle controls, BLE, Wi-Fi, or HTTP communication.
 
 ### Technology baseline
 
@@ -39,15 +39,18 @@ This first foundation step creates a minimal, buildable Android application stru
 - Language: Kotlin
 - UI toolkit: Jetpack Compose with Material 3
 - Minimum Android version: API 26 (Android 8.0)
-- Compile SDK: API 37
+- Compile SDK: API 36
 - Target SDK: API 36
+- Compose BOM: `2026.04.01` (Compose 1.11.x line, compatible with compile SDK 36)
 - Gradle Wrapper: 9.6.0
 - Android Gradle Plugin: 9.4.0
 - JDK: 17
 
+The Compose BOM was deliberately pinned to the April 2026 release because the newer Compose 1.12 line requires compile SDK 37. This project is configured for the API 36 platform available in the Codespace; it must not require Android SDK Platform 37.
+
 ### Open in Android Studio
 
-Open this `Android_Studio` directory as an existing Android Studio project and allow Gradle sync to complete. Android Studio may prompt to install the Android SDK Platform 37 if it is not already installed.
+Open this `Android_Studio` directory as an existing Android Studio project and allow Gradle sync to complete. Ensure Android SDK Platform 36 and the matching Build Tools are installed.
 
 On Windows, build from the project directory with:
 
