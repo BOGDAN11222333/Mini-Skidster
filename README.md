@@ -13,14 +13,15 @@ ESP32-controlled mini skid-steer vehicle with an articulated arm and bucket.
 ## Software
 - Arduino IDE 2.x and ESP32 Arduino Core 3.x
 - Firmware architecture 2.0
-- Android application developed in Android Studio using Kotlin and an HTML/CSS/JavaScript interface rendered in an Android WebView.
+- Native Android application developed in Android Studio using Kotlin and Jetpack Compose
 
-## Mobile application UI decision
-The mobile controller will use **HTML inside the Android project**, displayed by a native Android WebView. HTML, CSS and JavaScript define the screen layout and visual controls; Kotlin provides the Android integration and native communication services.
+## Mobile application architecture
 
-This separation allows the interface layout and styling to be adjusted and previewed in Chrome without rewriting or disturbing the Android communication and vehicle-control functionality. The browser preview is for UI review; Android-specific bridge functions are supplied by the app and are not available as real hardware functions in an ordinary desktop browser.
+The Mini-Skidster controller is a **native Android application for use on an Android phone**. Its interface is implemented in Kotlin with Jetpack Compose. The app does not use a WebView, and it does not load or depend on the HTML preview.
 
-Jetpack Compose was evaluated as a visual translation but was not selected for the controller UI. The original HTML design in `shared/index (1).html` is the visual reference. The active implementation will be maintained inside `MobileApp/Android_Studio`.
+The HTML file at `shared/index (1).html` is a separate, standalone design preview. Open it in a desktop browser such as Chrome when experimenting with the visual layout. It is a design reference only: it is not part of the Android runtime, does not communicate with the ESP32, and cannot control the vehicle.
+
+Changes to the HTML preview are independent of the Android app and must not affect its functionality. Once a visual design is agreed, it will be recreated in the native Compose interface. Android UI implementation and vehicle communication remain separate concerns.
 
 ## Vehicle controls
 - One spring-return analog virtual joystick for skid-steer driving.
@@ -37,4 +38,4 @@ Jetpack Compose was evaluated as a visual translation but was not selected for t
 - The Android app must follow the HTTP API and safety leases documented in `Firmware/MiniSkidster/README.md`.
 
 ## Development status
-Firmware architecture 2.0 is under development for the classic ESP32 DevKit. Android Studio with an HTML/WebView interface is the selected mobile-app direction. MIT App Inventor is retained as a legacy reference only.
+Firmware architecture 2.0 is under development for the classic ESP32 DevKit. The Android application is being developed as a native Kotlin/Jetpack Compose phone app. The standalone HTML page is retained only for visual design preview. MIT App Inventor is a legacy reference.
