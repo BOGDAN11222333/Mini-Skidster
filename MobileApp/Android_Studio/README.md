@@ -15,18 +15,22 @@ The application targets the classic ESP32 DevKit firmware on branch `Miniskidste
   - Releasing the joystick returns it to centre and requests an immediate STOP.
 - **Arm and bucket:** separate press-and-hold controls.
 - **Speed limit:** retain an adjustable speed limit and apply it to joystick output.
-- **Status:** show vehicle, Wi-Fi and communication state.
+- **Connection dashboard:** three upper panels for Bluetooth, general vehicle information, and Wi-Fi provisioning.
+  - Bluetooth: scan, discovered-device dropdown, connect, and connection status.
+  - General information: vehicle identity, communication mode, ESP32 IP and firmware information, plus PING and STATUS visual controls.
+  - Wi-Fi: scan, network dropdown, password field, connect, and connection status.
+- **Main control deck:** preserve the original three-column visual language, including auxiliary controls, centre power/branding/speed/operate display, arm and bucket controls, RPM indicators, speed limit, and diagnostics footer.
 
 ## Current UI milestone
 
-The first controller-screen milestone follows the visual language and overall three-column arrangement of `/shared/index.html`. The left directional pad is replaced by a two-axis joystick. The left-side auxiliary controls and speed-limit slider remain; the centre console, right-side control groups, status row, dark panels and red accents are retained in the new layout.
+The revised landscape-first screen combines the original Mini-Skidster visual identity with the useful three-panel connection dashboard inspected in the separate Alpha repository. The joystick remains the drive control; the Alpha directional drive buttons are not used.
 
 Two visual implementations are maintained together:
 
 - Native Android UI in Jetpack Compose.
 - `index.html` in this directory for browser review in Chrome.
 
-The browser page supports pointer/touch joystick movement and spring return, plus an adjustable speed-limit slider. Both are **visual previews only**: neither implementation sends commands to the vehicle at this stage. The original `/shared/index.html` reference is not modified. The controller is landscape-first; portrait displays a rotate-device notice.
+The browser page supports pointer/touch joystick movement and spring return, plus an adjustable speed-limit slider. The Compose dropdowns and password field are visual UI elements only. Scan, connect, PING, STATUS, operate, auxiliary, arm, bucket, and other controls do not yet communicate with the ESP32. **This milestone is a UI preview only, not a functional vehicle controller.** The original `/shared/index.html` reference is not modified.
 
 ## Firmware and communication contract
 
@@ -48,21 +52,19 @@ HTTP requests must be coordinated to prevent overlap and stale command queues. S
 - Minimum Android version: API 26 (Android 8.0)
 - Compile SDK: API 36
 - Target SDK: API 36
-- Compose BOM: `2026.04.01` (Compose 1.11.x line, compatible with compile SDK 36)
+- Compose BOM: `2026.04.01`
 - Gradle Wrapper: 9.6.0
 - Android Gradle Plugin: 9.4.0
 - JDK: 17
-
-The Compose BOM is deliberately pinned to the April 2026 release because the newer Compose 1.12 line requires compile SDK 37. This project is configured for Android SDK Platform 36 and must not require SDK Platform 37.
 
 ## Build and preview
 
 Open this `Android_Studio` directory as an existing Android Studio project and allow Gradle sync to complete. Ensure Android SDK Platform 36 and matching Build Tools are installed.
 
-On Windows, build from the project directory:
+In the Codespace terminal, from this directory:
 
-```powershell
-.\\gradlew.bat :app:assembleDebug
+```bash
+bash ./gradlew clean assembleDebug
 ```
 
 The debug APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
@@ -72,7 +74,7 @@ Open `index.html` directly in Chrome to review the browser preview. On a phone o
 ## Development approach
 
 1. Establish and verify the clean Android Studio project foundation.
-2. Build and review the Compose control-screen layout and matching browser preview.
+2. Review and approve the combined Compose controller screen and matching browser preview.
 3. Implement and test joystick interaction and drive-value mapping without connecting motors.
 4. Implement a coordinated HTTP request scheduler and keepalive.
 5. Integrate BLE discovery and Wi-Fi provisioning.

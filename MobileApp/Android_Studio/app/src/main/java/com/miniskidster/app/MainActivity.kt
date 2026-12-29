@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -30,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +47,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -55,6 +61,7 @@ private val PanelLight = Color(0xFF29292F)
 private val Red = Color(0xFFFF2A2A)
 private val Green = Color(0xFF2EE66B)
 private val Muted = Color(0xFF9A9AA2)
+private val Border = Color(0xFF414147)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,131 +96,265 @@ private fun MiniSkidsterApp() {
 @Composable
 private fun ControllerScreen() {
     var speedLimit by remember { mutableFloatStateOf(70f) }
+    var selectedBle by remember { mutableStateOf("Select BLE device") }
+    var selectedWifi by remember { mutableStateOf("Select Wi-Fi network") }
+    var password by remember { mutableStateOf("") }
+
     Column(
-        Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 10.dp, vertical = 7.dp),
+        Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().weight(0.18f),
+            Modifier.fillMaxWidth().weight(0.39f),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            StatusCard("BLE", "OFF", Modifier.weight(1.05f))
-            StatusCard("VEHICLE", "DISCONNECTED", Modifier.weight(1.8f))
-            StatusCard("WI-FI", "OFF", Modifier.weight(1.05f))
-            StatusCard("⚙", "SETTINGS", Modifier.weight(0.9f))
+            BlePanel(Modifier.weight(1.05f), selectedBle) { selectedBle = it }
+            GeneralPanel(Modifier.weight(0.92f))
+            WifiPanel(Modifier.weight(1.05f), selectedWifi, { selectedWifi = it }, password, { password = it })
         }
+
         Row(
-            Modifier.fillMaxWidth().weight(1f),
+            Modifier.fillMaxWidth().weight(0.57f),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Left side: auxiliary buttons, new joystick, and preserved speed limit.
-            Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
-                    .background(Brush.verticalGradient(listOf(PanelLight, Panel))),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceEvenly
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    SmallControl("HORN")
-                    SmallControl("WIPER")
-                    SmallControl("MENU")
-                }
-                Joystick(Modifier.fillMaxWidth(0.78f).weight(1f))
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("SPEED LIMIT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text("${speedLimit.toInt()}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Slider(
-                        value = speedLimit,
-                        onValueChange = { speedLimit = it },
-                        valueRange = 10f..100f,
-                        modifier = Modifier.height(30.dp)
-                    )
-                }
-            }
+            LeftControls(Modifier.weight(1f), speedLimit) { speedLimit = it }
+            CentreConsole(Modifier.weight(0.82f))
+            RightControls(Modifier.weight(1f))
+        }
 
-            // Centre console.
-            Column(
-                Modifier.weight(0.85f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
-                    .background(Brush.radialGradient(listOf(Color(0xFF252529), Color(0xFF101012)))),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Box(
-                    Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF351719)),
-                    contentAlignment = Alignment.Center
-                ) { Text("⏻", color = Red, fontSize = 32.sp) }
-                Text("MINI-SKIDSTER", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 10.dp))
-                Text("0", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Light)
-                Text("SPEED", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
-                Box(
-                    Modifier.padding(top = 14.dp).clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF26352A)).padding(horizontal = 24.dp, vertical = 10.dp)
-                ) { Text("OPERATE", color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
-                Text("CONTROL PANEL  •  PREVIEW", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 18.dp))
-            }
-
-            // Right side: retained auxiliary, arm/bucket and speed controls.
-            Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
-                    .background(Brush.verticalGradient(listOf(PanelLight, Panel))),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceEvenly
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    SmallControl("GAUGE")
-                    SmallControl("MODE")
-                    SmallControl("STOP", danger = true)
-                }
-                Row(
-                    Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SmallControl("◀")
-                        SmallControl("▶")
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("ARM", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SmallControl("▲")
-                            SmallControl("▼")
-                        }
-                        Spacer(Modifier.height(5.dp))
-                        Text("BUCKET", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SmallControl("◀")
-                            SmallControl("▶")
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SmallControl("HIGH")
-                        SmallControl("LOW")
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("LOW", color = Muted, fontSize = 10.sp)
-                    Text("RPM", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("HIGH", color = Muted, fontSize = 10.sp)
-                }
-            }
+        Row(
+            Modifier.fillMaxWidth().weight(0.04f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("DIAGNOSTICS  •  LOG READY", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Text("UI PREVIEW ONLY  |  NO VEHICLE COMMUNICATION", color = Muted, fontSize = 8.sp)
         }
     }
 }
 
 @Composable
-private fun StatusCard(title: String, value: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(Panel)
-            .padding(horizontal = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+private fun DashboardPanel(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(13.dp))
+            .background(Brush.verticalGradient(listOf(PanelLight, Panel)))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(value, color = if (value == "OFF" || value == "DISCONNECTED") Muted else Green, fontSize = 9.sp)
+        Text(title, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Border))
+        content()
+    }
+}
+
+@Composable
+private fun BlePanel(modifier: Modifier, selected: String, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    DashboardPanel("BLUETOOTH", modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            StatusDot(Green.copy(alpha = 0.8f))
+            Text("BLE STATUS: READY TO SCAN", color = Muted, fontSize = 8.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            MiniButton("SCAN", modifier = Modifier.weight(0.72f))
+            Box(Modifier.weight(1.5f)) {
+                SelectField(selected, Modifier.fillMaxWidth()) { expanded = true }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    listOf("MiniSkidster", "MiniSkidster-ESP32", "ESP32 device").forEach {
+                        DropdownMenuItem(text = { Text(it, fontSize = 12.sp) }, onClick = { onSelect(it); expanded = false })
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MiniButton("CONNECT", modifier = Modifier.weight(1f))
+            Text("CONNECTION: DISCONNECTED", color = Muted, fontSize = 8.sp, modifier = Modifier.weight(1.25f))
+        }
+    }
+}
+
+@Composable
+private fun GeneralPanel(modifier: Modifier) {
+    DashboardPanel("GENERAL INFORMATION", modifier) {
+        InfoLine("VEHICLE", "MINI-SKIDSTER")
+        InfoLine("COMMUNICATION", "BLE / WI-FI")
+        InfoLine("ESP32 IP", "Not connected")
+        InfoLine("FIRMWARE", "Waiting for device")
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MiniButton("PING", modifier = Modifier.weight(1f))
+            MiniButton("STATUS", modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun WifiPanel(
+    modifier: Modifier,
+    selected: String,
+    onSelect: (String) -> Unit,
+    password: String,
+    onPassword: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    DashboardPanel("WI-FI PROVISIONING", modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            StatusDot(Muted)
+            Text("WI-FI STATUS: NOT CONNECTED", color = Muted, fontSize = 8.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            MiniButton("SCAN", modifier = Modifier.weight(0.72f))
+            Box(Modifier.weight(1.5f)) {
+                SelectField(selected, Modifier.fillMaxWidth()) { expanded = true }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    listOf("Home Wi-Fi", "Workshop", "Guest network").forEach {
+                        DropdownMenuItem(text = { Text(it, fontSize = 12.sp) }, onClick = { onSelect(it); expanded = false })
+                    }
+                }
+            }
+        }
+        BasicTextField(
+            value = password,
+            onValueChange = onPassword,
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 10.sp),
+            decorationBox = { inner ->
+                Row(
+                    Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(7.dp))
+                        .background(Color(0xFF111114)).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (password.isEmpty()) Text("Wi-Fi password", color = Muted, fontSize = 10.sp)
+                        inner()
+                    }
+                }
+            }
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MiniButton("CONNECT", modifier = Modifier.weight(0.85f))
+            Text("CONNECTION: OFFLINE", color = Muted, fontSize = 8.sp, modifier = Modifier.weight(1.2f))
+        }
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = Color.White, fontSize = 8.sp, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun StatusDot(color: Color) {
+    Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+}
+
+@Composable
+private fun SelectField(value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(29.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF111114))
+            .clickable(onClick = onClick).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(value, color = if (value.startsWith("Select")) Muted else Color.White, fontSize = 9.sp, maxLines = 1)
+        Text("⌄", color = Red, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun MiniButton(label: String, modifier: Modifier = Modifier, danger: Boolean = false) {
+    Box(
+        modifier.height(29.dp).clip(RoundedCornerShape(7.dp))
+            .background(if (danger) Color(0xFF42191B) else Color(0xFF17171A))
+            .clickable { },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = if (danger) Red else Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun LeftControls(modifier: Modifier, speedLimit: Float, onSpeedChange: (Float) -> Unit) {
+    Column(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(17.dp)).background(Brush.verticalGradient(listOf(PanelLight, Panel)))
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceAround
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            SmallControl("HORN")
+            SmallControl("WIPER")
+            SmallControl("MENU")
+        }
+        Joystick(Modifier.fillMaxHeight(0.68f).aspectRatio(1f))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("SPEED LIMIT", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("${speedLimit.toInt()}%", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Slider(value = speedLimit, onValueChange = onSpeedChange, valueRange = 10f..100f, modifier = Modifier.height(25.dp))
+        }
+    }
+}
+
+@Composable
+private fun CentreConsole(modifier: Modifier) {
+    Column(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(17.dp))
+            .background(Brush.radialGradient(listOf(Color(0xFF252529), Color(0xFF101012)))),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(Modifier.size(47.dp).clip(CircleShape).background(Color(0xFF351719)), contentAlignment = Alignment.Center) {
+            Text("⏻", color = Red, fontSize = 27.sp)
+        }
+        Text("MINI-SKIDSTER", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 7.dp))
+        Text("0", color = Color.White, fontSize = 39.sp, fontWeight = FontWeight.Light)
+        Text("SPEED", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+        Box(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF26352A)).padding(horizontal = 23.dp, vertical = 8.dp)) {
+            Text("OPERATE", color = Green, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+        }
+        Text("READY FOR CONNECTION", color = Muted, fontSize = 8.sp, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun RightControls(modifier: Modifier) {
+    Column(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(17.dp)).background(Brush.verticalGradient(listOf(PanelLight, Panel)))
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceAround
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            SmallControl("GAUGE")
+            SmallControl("MODE")
+            SmallControl("STOP", danger = true)
+        }
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallControl("◀")
+                SmallControl("▶")
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("ARM", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { SmallControl("▲"); SmallControl("▼") }
+                Text("BUCKET", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { SmallControl("◀"); SmallControl("▶") }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallControl("HIGH")
+                SmallControl("LOW")
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("LOW", color = Muted, fontSize = 8.sp)
+            Text("RPM", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Text("HIGH", color = Muted, fontSize = 8.sp)
         }
     }
 }
@@ -221,12 +362,12 @@ private fun StatusCard(title: String, value: String, modifier: Modifier = Modifi
 @Composable
 private fun SmallControl(label: String, danger: Boolean = false) {
     Box(
-        Modifier.width(48.dp).height(34.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.width(46.dp).height(31.dp).clip(RoundedCornerShape(9.dp))
             .background(if (danger) Color(0xFF42191B) else Color(0xFF17171A))
-            .then(Modifier),
+            .clickable { },
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (danger) Red else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(label, color = if (danger) Red else Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
@@ -237,7 +378,7 @@ private fun Joystick(modifier: Modifier = Modifier) {
     val animatedX by animateFloatAsState(x, label = "joystickX")
     val animatedY by animateFloatAsState(y, label = "joystickY")
     Canvas(
-        modifier.aspectRatio(1f).clip(CircleShape)
+        modifier.clip(CircleShape)
             .pointerInput(Unit) {
                 fun update(position: Offset, size: IntSize) {
                     val radius = min(size.width, size.height) * 0.34f
