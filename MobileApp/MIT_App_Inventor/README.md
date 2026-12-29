@@ -1,23 +1,9 @@
-# MiniSkidster – MIT App Inventor Project
+# MiniSkidster — MIT App Inventor (legacy)
 
-This folder is reserved for the MiniSkidster phone application developed with MIT App Inventor.
+MIT App Inventor is no longer the active development platform for the Mini-Skidster mobile application. The project decision is to develop the mobile controller in Android Studio.
 
-## Files to store here
+This folder is retained for historical MIT App Inventor project material and reference only. Do not treat it as the active application implementation or modify it as part of the Android Studio development.
 
-- `MiniSkidster.aia` – editable MIT App Inventor source project (upload/export from MIT App Inventor).
-- `README.md` – app version history, screen descriptions, BLE/Wi-Fi communication details and test notes.
-- `assets/` – images and other project assets, if needed.
+The active mobile-app direction is documented in [Android Studio application](../Android_Studio/README.md).
 
-The compiled Android APK may be stored separately under `releases/` when a tested app build is available.
-
-## Current app development stage
-
-The app will follow the agreed connection flow:
-
-1. Discover and connect to the MiniSkidster using BLE.
-2. Read device information and firmware version.
-3. Send the home Wi-Fi SSID and password to the ESP32 over BLE.
-4. Receive Wi-Fi connection status and IP address.
-5. Use Wi-Fi for normal vehicle control.
-
-The editable `.aia` project has not been uploaded yet.
+The Android app must preserve the established BLE provisioning flow and use the HTTP API and safety-lease protocol documented in [the firmware README](../../Firmware/MiniSkidster/README.md). The firmware protocol remains the source of truth; changing the mobile UI does not by itself require firmware changes.
