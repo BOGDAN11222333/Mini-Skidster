@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mini-Skidster — Compose Translation Preview</title>
+<style>
+:root{color-scheme:dark;--bg:#0f0f11;--panel:#1c1c20;--light:#29292f;--red:#ff3038;--green:#2ee66b;--muted:#9a9aa2;--line:#414751;--blue:#153c58}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08090b;color:#fff;font-family:Arial,Helvetica,sans-serif;user-select:none}
+body{display:grid;place-items:center}.app{width:100vw;height:100dvh;padding:9px;display:grid;grid-template-rows:76px minmax(0,1fr) 14px;gap:7px;background:radial-gradient(circle at 50% 50%,#1d1d20,#0b0b0c)}
+.top{display:grid;grid-template-columns:1.2fr 1fr 1.4fr 48px;gap:8px;min-height:0}
+.panel{min-width:0;border-radius:11px;padding:6px 8px;background:linear-gradient(180deg,#292e37,#15181e);display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.ptitle{font-size:9px;font-weight:900;letter-spacing:.6px;white-space:nowrap}.rule{height:1px;background:var(--line);flex:none}
+.row{display:flex;align-items:center;gap:5px;min-width:0}.between{justify-content:space-between}.grow{flex:1;min-width:0}
+.status{font-size:8px;font-weight:800;color:var(--muted);white-space:nowrap}.status:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#777d87;margin-right:4px}.ok{color:var(--green)}.ok:before{background:var(--green)}
+select,input{font:inherit;color:#fff;background:#101216;border:1px solid #343a44;border-radius:6px;min-width:0;padding:5px;font-size:9px}
+select{height:28px;flex:1}.field{height:28px;flex:1;width:40%;}.btn{border:0;border-radius:7px;background:#11151b;color:#fff;font-size:8px;font-weight:900;letter-spacing:.3px;padding:0 8px;height:27px;white-space:nowrap}.primary{background:var(--blue);color:#66c4ff}.danger{background:#4a171a;color:#ff3434}.gear{border:0;border-radius:11px;background:#272b32;color:#fff;font-size:25px}
+.main{min-height:0;display:grid;grid-template-columns:1.12fr .82fr 1.16fr;gap:10px;padding:9px;border-radius:18px;background:radial-gradient(circle at 50% 0%,#20242b,#0a0b0e)}
+.zone{min-width:0;min-height:0;border-radius:16px;padding:8px;background:linear-gradient(180deg,#282d35,#15181e);display:flex;flex-direction:column;gap:7px}
+.lefttop{display:flex;gap:7px}.lefttop .btn{flex:1;height:30px}
+.joywrap{flex:1;min-height:0;display:grid;place-items:center}.joy{width:min(100%,42vh,42vw);max-height:100%;aspect-ratio:1;border-radius:50%;background:#0d1015;border:3px solid var(--red);box-shadow:inset 0 0 0 10px #0d1015,inset 0 0 0 11px #454b55;position:relative;touch-action:none;overflow:hidden}
+.joy:before,.joy:after{content:"";position:absolute;background:#4b515b}.joy:before{width:1px;height:75%;left:50%;top:12.5%}.joy:after{height:1px;width:75%;top:50%;left:12.5%}
+.knob{position:absolute;width:34%;height:34%;border-radius:50%;left:33%;top:33%;background:radial-gradient(circle at 35% 30%,#69717d,#20252d 75%);border:2px solid var(--red);box-shadow:0 3px 12px #0009;pointer-events:none}
+.bottomctrl{display:flex;align-items:center;gap:7px}.auxrelease{width:76px;flex:none}.sliderbox{flex:1;min-width:0}.tiny{font-size:7px;color:var(--muted);font-weight:bold;letter-spacing:.3px}input[type=range]{width:100%;height:16px;padding:0;accent-color:#e23a42;background:transparent;border:0}
+.center{background:radial-gradient(circle at 50% 30%,#30343d,#111419);justify-content:space-between;align-items:center;text-align:center}
+.centerhead{width:100%;display:flex;align-items:center;justify-content:space-evenly}.round{width:38px;height:38px;border-radius:10px}.power{width:52px;height:52px;border-radius:50%;background:#641b20;font-size:28px}
+.brand{font-size:15px;font-weight:1000;letter-spacing:1px}.speed{font-size:55px;font-weight:300;line-height:1.05}.speedlabel{font-size:9px;color:var(--muted);letter-spacing:3px}.ready{font-size:8px;color:var(--green);font-weight:bold;margin-top:5px}.operate{width:100%;height:42px;font-size:11px}.footbrand{font-size:8px;color:var(--muted);font-weight:bold;letter-spacing:.7px}
+.righttop{display:flex;gap:5px;align-items:stretch}.rocker{flex:1;min-width:0;border-radius:9px;background:#10141a;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:3px}.rocker span{font-size:14px;font-weight:bold}.rocker i{height:1px;width:90%;background:#48505c}.righttop .stop{flex:1.15;height:42px}
+.midright{flex:1;min-height:0;display:flex;align-items:center;justify-content:space-evenly;gap:8px}.attachment{text-align:center}.dpad{width:min(24vh,112px,24vw);aspect-ratio:1;border-radius:50%;background:#11151b;position:relative;margin-top:6px}.dpad button{position:absolute;width:30%;height:30%;padding:0;font-size:13px}.up{top:3%;left:35%}.down{bottom:3%;left:35%}.left{left:3%;top:35%}.right{right:3%;top:35%}.hub{position:absolute;width:22%;height:22%;left:39%;top:39%;border-radius:50%;background:#3b424d}
+.mode{text-align:center;display:flex;flex-direction:column;gap:8px}.mode .btn{width:78px}.rpm{display:flex;flex-direction:column;gap:2px}
+.footer{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:7px;font-weight:bold;letter-spacing:.7px}
+@media (orientation:portrait){.app{display:none}body:after{content:"ROTATE DEVICE — Mini-Skidster control panel is designed for landscape use.";display:block;max-width:280px;text-align:center;color:#fff;font-weight:bold;line-height:1.5;padding:24px}}
+@media (max-height:430px){.app{padding:5px;grid-template-rows:68px minmax(0,1fr) 12px;gap:5px}.main{gap:6px;padding:6px}.zone{padding:6px;gap:5px}.joy{width:min(100%,37vh,37vw)}.dpad{width:min(22vh,90px,22vw)}.speed{font-size:44px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top">
+<section class="panel"><div class="ptitle">ᛒ BLUETOOTH</div><div class="rule"></div><div class="row"><span class="status">DISCONNECTED</span><span class="grow"></span><button class="btn">SCAN</button><button class="btn primary">CONNECT</button></div><select><option>Select Device</option><option>MiniSkidster (preview)</option></select></section>
+<section class="panel"><div class="ptitle">ⓘ GENERAL INFORMATION</div><div class="rule"></div><div class="row between"><b style="font-size:9px">VEHICLE: MINI-SKIDSTER</b><span class="status ok">COMM: OK</span></div><div class="tiny">ESP32 • IP: NOT CONNECTED • FW: WAITING</div></section>
+<section class="panel"><div class="ptitle">◉ WI-FI</div><div class="rule"></div><div class="row"><span class="status">DISCONNECTED</span><span class="grow"></span><button class="btn">SCAN</button><button class="btn primary">CONNECT</button></div><div class="row"><select><option>Select Wi-Fi</option></select><input class="field" type="password" placeholder="Password"></div></section>
+<button class="gear" aria-label="Settings">⚙</button>
+</header>
+<main class="main">
+<section class="zone">
+<div class="lefttop"><button class="btn">♫ HORN</button><button class="btn">BUCKET FLOAT</button></div>
+<div class="joywrap"><div class="joy" id="joy"><div class="knob" id="knob"></div></div></div>
+<div class="bottomctrl"><button class="btn auxrelease">AUX RELEASE</button><div class="sliderbox"><div class="tiny">AUX PRESSURE</div><input type="range" min="-100" max="100" value="0"></div></div>
+<div><div class="row between"><span class="tiny">SPEED LIMIT</span><b id="speedLimitLabel" style="font-size:8px">70%</b></div><input id="speedLimit" type="range" min="10" max="100" value="70"></div>
+</section>
+<section class="zone center">
+<div class="centerhead"><button class="btn round">☰</button><button class="btn power">⏻</button><button class="btn round">◉</button></div>
+<div><div class="brand">MINI-SKIDSTER</div><div class="speed" id="speed">0</div><div class="speedlabel">SPEED</div><div class="ready">● VEHICLE READY</div></div>
+<div style="width:100%"><button class="btn primary operate">OPERATE</button><div class="footbrand" style="margin-top:7px">BOBCAT • MINI SKID-STEER</div></div>
+</section>
+<section class="zone">
+<div class="righttop"><div class="rocker"><span>⇧</span><i></i><span>⇩</span></div><div class="rocker"><span>«</span><i></i><span>»</span></div><div class="rocker"><span>⇧</span><i></i><span>⇩</span></div><button class="btn danger stop">⚠ STOP</button></div>
+<div class="midright"><div class="attachment"><div class="tiny">ATTACHMENT</div><div class="dpad"><button class="btn up">▲</button><button class="btn down">▼</button><button class="btn left">◀</button><button class="btn right">▶</button><div class="hub"></div></div></div><div class="mode"><div class="tiny">SPEED MODE</div><button class="btn primary">HIGH ◉</button><button class="btn">LOW ○</button><button class="btn">CREEP</button></div></div>
+<div class="rpm"><div class="row between"><span class="tiny">LOW</span><b class="tiny" style="color:#fff">ENGINE RPM</b><span class="tiny">HIGH</span></div><input type="range" min="0" max="100" value="0"></div>
+</section>
+</main>
+<footer class="footer"><span>MINI-SKIDSTER • CONTROL SYSTEM</span><span>COMPOSE VISUAL TRIAL | NO VEHICLE COMMUNICATION</span></footer>
+</div>
+<script>
+const joy=document.getElementById('joy'),knob=document.getElementById('knob'),speed=document.getElementById('speed');
+let active=false;
+function move(e){if(!active)return;const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,limit=r.width*.34;let dx=e.clientX-cx,dy=e.clientY-cy,d=Math.hypot(dx,dy),k=d>limit?limit/d:1;dx*=k;dy*=k;knob.style.transform=`translate(${dx}px,${dy}px)`;speed.textContent=Math.round(Math.min(1,d/limit)*100)}
+function reset(){active=false;knob.style.transform='translate(0,0)';speed.textContent='0'}
+joy.addEventListener('pointerdown',e=>{active=true;joy.setPointerCapture(e.pointerId);move(e)});
+joy.addEventListener('pointermove',move);joy.addEventListener('pointerup',reset);joy.addEventListener('pointercancel',reset);
+document.getElementById('speedLimit').addEventListener('input',e=>document.getElementById('speedLimitLabel').textContent=e.target.value+'%');
+</script>
+</body>
+</html>
