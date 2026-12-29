@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Mini-Skidster Controller Preview</title>
+<style>
+:root{--bg:#0f0f11;--panel:#1c1c20;--panel2:#29292f;--red:#ff2a2a;--green:#2ee66b;--muted:#9a9aa2;--white:#fff}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-tap-highlight-color:transparent}
+body{height:100dvh;width:100vw;background:#000;color:var(--white);font-family:Arial,Helvetica,sans-serif;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.app{width:100%;height:100%;max-width:900px;max-height:420px;padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:grid;grid-template-rows:16% 1fr;gap:7px;background:radial-gradient(circle at 50% 50%,#1d1d20,#0b0b0c)}
+.top{display:grid;grid-template-columns:1.05fr 1.8fr 1.05fr .9fr;gap:8px}
+.status{background:linear-gradient(180deg,#232327,#141417);border:1.5px solid #333338;border-radius:13px;display:flex;align-items:center;justify-content:center;flex-direction:column;min-width:0}
+.status b{font-size:clamp(10px,1.8vw,14px)}.status small{font-size:clamp(8px,1.3vw,10px);color:var(--muted);margin-top:3px}
+.deck{display:grid;grid-template-columns:1fr .85fr 1fr;gap:8px;min-height:0}
+.side,.center{border-radius:17px;background:linear-gradient(180deg,#29292f,#141417);min-width:0;min-height:0;padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:space-around}
+.center{background:radial-gradient(circle,#252529,#101012);justify-content:center}
+.aux{width:100%;display:flex;align-items:center;justify-content:space-around;gap:5px}
+.key{border:1px solid #414147;background:radial-gradient(circle at 50% 25%,#303036,#151518);border-radius:10px;min-width:38px;height:32px;padding:0 7px;color:#eee;font-size:clamp(8px,1.2vw,10px);font-weight:bold;display:flex;align-items:center;justify-content:center}
+.key.red{color:var(--red);border-color:#7c2929;background:#351719}
+.joy-wrap{width:min(72%,25vh);aspect-ratio:1;display:grid;place-items:center;touch-action:none}
+.joy{width:100%;height:100%;border-radius:50%;border:3px solid var(--red);box-shadow:0 0 8px #ff2a2a99,inset 0 0 18px #000;background:radial-gradient(circle,#222227,#101012);position:relative;touch-action:none}
+.joy:before{content:"";position:absolute;inset:15%;border:1px solid #444;border-radius:50%}
+.axis-x,.axis-y{position:absolute;background:#45454b}.axis-x{height:1px;left:12%;right:12%;top:50%}.axis-y{width:1px;top:12%;bottom:12%;left:50%}
+.knob{position:absolute;width:43%;height:43%;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;border:2px solid var(--red);background:radial-gradient(circle at 35% 30%,#55555c,#222227);box-shadow:0 3px 12px #0009;pointer-events:none}
+.knob:after{content:"";position:absolute;width:12%;height:12%;border-radius:50%;background:#fff;left:44%;top:44%;opacity:.8}
+.speed{width:100%;padding:0 8px}.speedline{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);font-weight:bold}.speedline strong{color:#fff}
+input[type=range]{width:100%;accent-color:var(--red);height:22px}
+.power{width:52px;height:52px;border-radius:50%;background:#351719;border:2px solid #6d2528;color:var(--red);font-size:29px;display:grid;place-items:center;box-shadow:0 0 12px #ff2a2a33}
+.brand{font-size:clamp(12px,1.8vw,16px);font-weight:900;letter-spacing:1px;margin-top:8px}
+.readout{font-size:clamp(35px,6vw,48px);font-weight:300;line-height:1.05;margin-top:8px}.caption{font-size:9px;color:var(--muted);letter-spacing:2px}
+.operate{margin-top:13px;background:#26352a;color:var(--green);border-radius:24px;padding:9px 24px;font-size:11px;font-weight:bold}
+.footer{font-size:8px;color:var(--muted);margin-top:17px;letter-spacing:1px}
+.right-controls{display:flex;align-items:center;justify-content:space-around;width:100%;flex:1}
+.group{display:flex;flex-direction:column;gap:8px;align-items:center}.group label{font-size:9px;color:var(--muted);font-weight:bold}
+.rotate{display:none;text-align:center;color:#fff;padding:24px}.rotate small{display:block;color:#aaa;margin-top:8px}
+@media(orientation:portrait){.app{display:none}.rotate{display:block}}
+@media(max-height:360px){.side{padding:5px}.key{height:27px}.power{width:42px;height:42px}.joy-wrap{width:min(68%,23vh)}}
+</style>
+</head>
+<body>
+<main class="app">
+<header class="top">
+<div class="status"><b>BLE</b><small>OFFLINE</small></div>
+<div class="status"><b>VEHICLE</b><small>DISCONNECTED · COMM IDLE</small></div>
+<div class="status"><b>WI-FI</b><small>OFFLINE</small></div>
+<div class="status"><b>⚙ SETTINGS</b><small>PREVIEW</small></div>
+</header>
+<section class="deck">
+<div class="side">
+<div class="aux"><button class="key">HORN</button><button class="key">WIPER</button><button class="key">MENU</button></div>
+<div class="joy-wrap"><div class="joy" id="joystick" aria-label="Interactive joystick preview"><i class="axis-x"></i><i class="axis-y"></i><div class="knob" id="knob"></div></div></div>
+<div class="speed"><div class="speedline"><span>SPEED LIMIT</span><strong id="speedValue">70%</strong></div><input id="speed" type="range" min="10" max="100" value="70"></div>
+</div>
+<div class="center">
+<div class="power">⏻</div><div class="brand">MINI-SKIDSTER</div>
+<div class="readout">0</div><div class="caption">SPEED</div>
+<div class="operate">OPERATE</div><div class="footer">CONTROL PANEL · PREVIEW ONLY</div>
+</div>
+<div class="side">
+<div class="aux"><button class="key">GAUGE</button><button class="key">MODE</button><button class="key red">STOP</button></div>
+<div class="right-controls">
+<div class="group"><button class="key">◀</button><button class="key">▶</button></div>
+<div class="group"><label>ARM</label><div class="aux"><button class="key">▲</button><button class="key">▼</button></div><label>BUCKET</label><div class="aux"><button class="key">◀</button><button class="key">▶</button></div></div>
+<div class="group"><button class="key">HIGH</button><button class="key">LOW</button></div>
+</div>
+<div class="aux" style="font-size:9px;color:var(--muted);font-weight:bold"><span>LOW</span><span style="color:#fff">RPM</span><span>HIGH</span></div>
+</div>
+</section>
+</main>
+<div class="rotate"><b>ROTATE DEVICE TO LANDSCAPE</b><small>The Mini-Skidster controller is designed for landscape use.</small></div>
+<script>
+(()=>{const pad=document.getElementById('joystick'),knob=document.getElementById('knob'),range=document.getElementById('speed'),value=document.getElementById('speedValue');let active=false;
+function move(e){const r=pad.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,limit=r.width*.31;let dx=(e.clientX-cx)/limit,dy=(e.clientY-cy)/limit,d=Math.hypot(dx,dy);if(d>1){dx/=d;dy/=d}knob.style.left=(50+dx*31)+'%';knob.style.top=(50+dy*31)+'%'}
+function reset(){active=false;knob.style.left='50%';knob.style.top='50%'}
+pad.addEventListener('pointerdown',e=>{active=true;pad.setPointerCapture(e.pointerId);move(e)});
+pad.addEventListener('pointermove',e=>{if(active)move(e)});
+pad.addEventListener('pointerup',reset);pad.addEventListener('pointercancel',reset);pad.addEventListener('lostpointercapture',reset);
+range.addEventListener('input',()=>value.textContent=range.value+'%');
+})();
+</script>
+</body>
+</html>

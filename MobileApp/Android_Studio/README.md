@@ -17,6 +17,17 @@ The application targets the classic ESP32 DevKit firmware on branch `Miniskidste
 - **Speed limit:** retain an adjustable speed limit and apply it to joystick output.
 - **Status:** show vehicle, Wi-Fi and communication state.
 
+## Current UI milestone
+
+The first controller-screen milestone follows the visual language and overall three-column arrangement of `/shared/index.html`. The left directional pad is replaced by a two-axis joystick. The left-side auxiliary controls and speed-limit slider remain; the centre console, right-side control groups, status row, dark panels and red accents are retained in the new layout.
+
+Two visual implementations are maintained together:
+
+- Native Android UI in Jetpack Compose.
+- `index.html` in this directory for browser review in Chrome.
+
+The browser page supports pointer/touch joystick movement and spring return, plus an adjustable speed-limit slider. Both are **visual previews only**: neither implementation sends commands to the vehicle at this stage. The original `/shared/index.html` reference is not modified. The controller is landscape-first; portrait displays a rotate-device notice.
+
 ## Firmware and communication contract
 
 - BLE is used for device discovery and Wi-Fi provisioning.
@@ -29,11 +40,7 @@ Keepalive renews existing control leases; it must never be used to start movemen
 
 HTTP requests must be coordinated to prevent overlap and stale command queues. Safety STOP must take priority over obsolete movement requests. Do not change firmware behaviour merely to accommodate the app without an explicit, separately agreed firmware task.
 
-## Current development baseline
-
-This first foundation step creates a minimal Android application structure using Kotlin and Jetpack Compose. It does not yet implement vehicle controls, BLE, Wi-Fi, or HTTP communication.
-
-### Technology baseline
+## Technology baseline
 
 - Android application module: `app`
 - Language: Kotlin
@@ -46,24 +53,26 @@ This first foundation step creates a minimal Android application structure using
 - Android Gradle Plugin: 9.4.0
 - JDK: 17
 
-The Compose BOM was deliberately pinned to the April 2026 release because the newer Compose 1.12 line requires compile SDK 37. This project is configured for the API 36 platform available in the Codespace; it must not require Android SDK Platform 37.
+The Compose BOM is deliberately pinned to the April 2026 release because the newer Compose 1.12 line requires compile SDK 37. This project is configured for Android SDK Platform 36 and must not require SDK Platform 37.
 
-### Open in Android Studio
+## Build and preview
 
-Open this `Android_Studio` directory as an existing Android Studio project and allow Gradle sync to complete. Ensure Android SDK Platform 36 and the matching Build Tools are installed.
+Open this `Android_Studio` directory as an existing Android Studio project and allow Gradle sync to complete. Ensure Android SDK Platform 36 and matching Build Tools are installed.
 
-On Windows, build from the project directory with:
+On Windows, build from the project directory:
 
 ```powershell
-.\gradlew.bat :app:assembleDebug
+.\\gradlew.bat :app:assembleDebug
 ```
 
 The debug APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
 
+Open `index.html` directly in Chrome to review the browser preview. On a phone or tablet, use landscape orientation.
+
 ## Development approach
 
 1. Establish and verify the clean Android Studio project foundation.
-2. Build the Compose control-screen layout.
+2. Build and review the Compose control-screen layout and matching browser preview.
 3. Implement and test joystick interaction and drive-value mapping without connecting motors.
 4. Implement a coordinated HTTP request scheduler and keepalive.
 5. Integrate BLE discovery and Wi-Fi provisioning.
