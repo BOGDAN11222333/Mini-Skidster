@@ -1,36 +1,41 @@
-# Mini-Skidster — Android Studio application
+# Mini-Skidster — Android application
 
 ## Project decision
 
-The active Mini-Skidster mobile application is being developed from a clean project in **Android Studio using Kotlin and Jetpack Compose**. MIT App Inventor is retained only as a legacy reference and is no longer the development platform. The earlier ZIP-based starting point has been explicitly abandoned; this project does not depend on it.
+The active Mini-Skidster mobile application is being developed in **Android Studio using Kotlin, an Android WebView, and HTML/CSS/JavaScript**.
 
-The application targets the classic ESP32 DevKit firmware on branch `Miniskidster-v2.0`. The firmware documentation is the source of truth for all communication details. Firmware changes are out of scope unless separately discussed and explicitly approved.
+The controller screen will be authored in HTML and rendered inside the Android app. This is the chosen approach because it lets the UI layout and styling evolve independently from the native Android functionality. The same HTML page will also be opened in Chrome for quick visual review. Changing HTML/CSS layout must not require changes to BLE, Wi-Fi, HTTP, keepalive, safety, or command-handling code.
 
-## Agreed control layout
+Jetpack Compose was tested as a translation of the supplied HTML design and rejected as the UI direction. The Compose trial is not the selected controller interface. The supplied `shared/index (1).html` remains the visual reference and must not be modified unless explicitly requested.
 
-- **Drive:** one two-axis, spring-return analog virtual joystick.
-  - Forward/backward controls speed and direction.
-  - Left/right controls differential steering.
-  - Diagonal movement combines both axes.
-  - Releasing the joystick returns it to centre and requests an immediate STOP.
-- **Arm and bucket:** separate press-and-hold controls.
-- **Speed limit:** retain an adjustable speed limit and apply it to joystick output.
-- **Connection dashboard:** three upper panels for Bluetooth, general vehicle information, and Wi-Fi provisioning.
-  - Bluetooth: scan, discovered-device dropdown, connect, and connection status.
-  - General information: vehicle identity, communication mode, ESP32 IP and firmware information, plus PING and STATUS visual controls.
-  - Wi-Fi: scan, network dropdown, password field, connect, and connection status.
-- **Main control deck:** preserve the original three-column visual language, including auxiliary controls, centre power/branding/speed/operate display, arm and bucket controls, RPM indicators, speed limit, and diagnostics footer.
+The application targets the classic ESP32 DevKit firmware on branch `Miniskidster-v2.0`. Firmware documentation is the source of truth for all communication details. Firmware changes are out of scope unless separately discussed and explicitly approved.
 
-## Current UI milestone
+## UI and WebView architecture
 
-The revised landscape-first screen combines the original Mini-Skidster visual identity with the useful three-panel connection dashboard inspected in the separate Alpha repository. The joystick remains the drive control; the Alpha directional drive buttons are not used.
+- HTML/CSS/JavaScript define the controller screen, layout, styling, and UI interactions.
+- A native Android WebView displays the HTML page.
+- Kotlin owns Android-specific functionality, including BLE discovery/provisioning, Wi-Fi connection, HTTP requests, keepalive scheduling, lifecycle handling, and safety-related request coordination.
+- A narrowly defined JavaScript-to-Kotlin bridge connects UI events to native app functions.
+- The browser preview must use the same HTML source as the WebView wherever practical, avoiding two independently maintained visual implementations.
+- UI-only changes (HTML structure, CSS, labels, sizing, spacing, colours, and visual assets) must not alter the native communication implementation or firmware protocol.
+- JavaScript must not invent or send undocumented vehicle commands. UI controls are connected only after their mapping to the documented firmware API has been agreed.
+- In desktop Chrome, Android bridge calls should degrade safely to preview/mock behaviour and must not imply that a real vehicle is connected.
 
-Two visual implementations are maintained together:
+The next implementation step is to establish the HTML page as the single UI source within this Android project and configure the browser preview to open that same page. Then the Android WebView will load it from the app's local assets. The exact file placement and bridge interface will be documented when implemented.
 
-- Native Android UI in Jetpack Compose.
-- `index.html` in this directory for browser review in Chrome.
+## Agreed controller design
 
-The browser page supports pointer/touch joystick movement and spring return, plus an adjustable speed-limit slider. The Compose dropdowns and password field are visual UI elements only. Scan, connect, PING, STATUS, operate, auxiliary, arm, bucket, and other controls do not yet communicate with the ESP32. **This milestone is a UI preview only, not a functional vehicle controller.** The original `/shared/index.html` reference is not modified.
+The supplied HTML reference establishes the intended visual direction and includes:
+
+- A top connection area for Bluetooth, general vehicle information, and Wi-Fi.
+- A left control area with the spring-return analog drive joystick, horn/bucket-float UI, auxiliary pressure control, and speed limit.
+- A centre area with power/status display, speed readout, and OPERATE control.
+- A right control area with auxiliary rockers, emergency STOP, attachment controls, speed mode, and RPM.
+- A landscape-first layout intended for a tablet-sized display.
+
+The drive interface uses one two-axis joystick rather than separate forward, backward, left, and right buttons. Forward/backward controls drive demand; left/right controls differential steering; diagonal movement combines both axes. The stick returns to centre on release and requests STOP.
+
+The HTML reference contains illustrative control names and example bridge calls. They are **not automatically valid firmware commands**. In particular, controls such as auxiliary functions, power, operate, speed modes, and attachment actions must remain visual or safely mocked until their behaviour and firmware mapping are explicitly agreed. Do not pass unsupported commands to the ESP32.
 
 ## Firmware and communication contract
 
@@ -38,7 +43,7 @@ The browser page supports pointer/touch joystick movement and spring return, plu
 - HTTP over Wi-Fi is used for vehicle control.
 - `GET /status` retrieves connection and firmware information.
 - `POST /keepalive` sends `DRIVE=0|1,ARM=0|1,BUCKET=0|1` at a target interval of 200 ms while connected.
-- `POST /command` sends complete command frames such as `<DRIVE:left,right>`, `<STOP>`, `<ARM_MOVE:UP>` and `<ARM_STOP>`.
+- `POST /command` sends complete command frames supported by the firmware, such as `<DRIVE:left,right>`, `<STOP>`, `<ARM_MOVE:UP>`, `<ARM_STOP>`, `<BUCKET_MOVE:UP>`, and `<BUCKET_STOP>`.
 
 Keepalive renews existing control leases; it must never be used to start movement. The app sends a control command on activation and a matching STOP on release. The firmware's independent 600 ms control leases and global phone timeout remain the final safety mechanism.
 
@@ -48,11 +53,11 @@ HTTP requests must be coordinated to prevent overlap and stale command queues. S
 
 - Android application module: `app`
 - Language: Kotlin
-- UI toolkit: Jetpack Compose with Material 3
+- UI: HTML/CSS/JavaScript in Android WebView
+- Native integration: Android WebView JavaScript bridge
 - Minimum Android version: API 26 (Android 8.0)
 - Compile SDK: API 36
 - Target SDK: API 36
-- Compose BOM: `2026.04.01`
 - Gradle Wrapper: 9.6.0
 - Android Gradle Plugin: 9.4.0
 - JDK: 17
@@ -69,16 +74,18 @@ bash ./gradlew clean assembleDebug
 
 The debug APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
 
-Open `index.html` directly in Chrome to review the browser preview. On a phone or tablet, use landscape orientation.
+The browser preview will be served from the same HTML source used by the Android WebView. Once the HTML page is placed in its final project location, start a local server from the Android project directory and open that page through the Codespaces Ports tab in Chrome. Do not use the older root-level `index.html` or the rejected `shared/index_translated.html` as the active design source.
 
 ## Development approach
 
-1. Establish and verify the clean Android Studio project foundation.
-2. Review and approve the combined Compose controller screen and matching browser preview.
-3. Implement and test joystick interaction and drive-value mapping without connecting motors.
-4. Implement a coordinated HTTP request scheduler and keepalive.
-5. Integrate BLE discovery and Wi-Fi provisioning.
-6. Connect ARM and BUCKET press-and-hold controls.
-7. Test progressively with the vehicle safely raised and motor output limited.
+1. Establish the HTML page as the single controller UI source inside the Android project.
+2. Make the same page available for Chrome preview and configure Android WebView to load it locally.
+3. Keep the JavaScript/native bridge small and stable so visual layout work does not affect native communication.
+4. Implement and test joystick interaction and drive-value mapping without connecting motors.
+5. Implement a coordinated HTTP request scheduler and keepalive.
+6. Integrate BLE discovery and Wi-Fi provisioning.
+7. Connect ARM and BUCKET press-and-hold controls using only documented firmware commands.
+8. Add or activate other controls only after their functions and firmware mappings are agreed.
+9. Test progressively with the vehicle safely raised and motor output limited.
 
-Work incrementally: inspect, agree, implement, test. Preserve the existing firmware and unrelated repository branches. Do not claim physical validation until it has been performed on the hardware.
+Work incrementally: inspect, agree, implement, test. Make one approved implementation step at a time. Preserve existing firmware and unrelated repository branches. Do not claim physical validation until it has been performed on the hardware.
