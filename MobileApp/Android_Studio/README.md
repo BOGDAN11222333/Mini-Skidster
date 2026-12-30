@@ -104,17 +104,21 @@ Then open the Codespaces forwarded port 8000 in desktop Chrome and navigate to:
 
 This preview runs independently in the browser. It is not connected to the Android app or the vehicle.
 
+## Implemented app features
+
+The native app currently provides:
+
+- BLE scanning and connection to the MiniSkidster service, including Wi-Fi scan and credential provisioning.
+- HTTP status, ping, drive, arm, bucket, and keepalive requests using the firmware protocol.
+- A spring-return differential-drive joystick, speed limit, press-and-hold arm/bucket controls, and an emergency stop.
+- Serialized HTTP requests and firmware keepalive supervision; leaving the app stops active controls.
+
+The phone must join the same Wi-Fi network as the ESP32 before HTTP control can connect. Controls shown in the HTML design that have no documented firmware mapping are intentionally omitted. Physical vehicle testing is still required; build success does not establish hardware safety or validation.
+
 ## Development approach
 
-1. Keep the HTML preview available for independent visual experimentation.
-2. Agree on the phone-sized controller layout before implementing its visual changes in Compose.
-3. Implement the approved screen natively in Jetpack Compose; do not add a WebView.
-4. Keep Compose UI state and presentation separate from BLE, Wi-Fi, HTTP, keepalive, and safety coordination.
-5. Implement and test joystick interaction and drive-value mapping without connecting motors.
-6. Implement a coordinated HTTP request scheduler and keepalive.
-7. Integrate BLE discovery and Wi-Fi provisioning.
-8. Connect ARM and BUCKET press-and-hold controls using only documented firmware commands.
-9. Add or activate other controls only after their functions and firmware mappings are agreed.
-10. Test progressively with the vehicle safely raised and motor output limited.
+1. Keep the HTML preview available for independent visual experimentation; implement app screens natively in Compose.
+2. Test BLE provisioning and HTTP communication against the firmware, then verify joystick signs and servo directions on the vehicle.
+3. Test progressively with the vehicle safely raised and motor output limited.
 
 Work incrementally: inspect, agree, implement, test. Make one approved implementation step at a time. Preserve existing firmware and unrelated repository branches. Do not claim physical validation until it has been performed on the hardware.
