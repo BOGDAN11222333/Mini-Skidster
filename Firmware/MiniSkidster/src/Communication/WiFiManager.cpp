@@ -10,6 +10,7 @@ void WiFiManager::begin() {
   Serial.println("[WIFI] Initializing Wi-Fi station mode...");
 
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
   WiFi.setAutoReconnect(false);
   WiFi.disconnect();
 

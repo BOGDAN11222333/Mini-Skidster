@@ -21,6 +21,10 @@ void HttpCommandServer::begin() {
     handleCommand();
   });
 
+  server_.on("/keepalive", HTTP_POST, [this]() {
+    handleKeepAlive();
+  });
+
   server_.on("/status", HTTP_GET, [this]() {
     handleStatus();
   });
@@ -34,7 +38,7 @@ void HttpCommandServer::begin() {
   });
 
   routesRegistered_ = true;
-  Serial.println("[HTTP] Routes registered: POST /command, GET /status, POST /debug-log");
+  Serial.println("[HTTP] Routes registered: POST /command, POST /keepalive, GET /status, POST /debug-log");
   Serial.println("[HTTP] Server will start after Wi-Fi connects.");
 }
 
@@ -53,7 +57,12 @@ void HttpCommandServer::update() {
       Serial.println("/command");
     }
 
+    const uint32_t handleStartUs = micros();
     server_.handleClient();
+    const uint32_t handleDurationUs = micros() - handleStartUs;
+    if (handleDurationUs > maxHandleClientDurationUs_) {
+      maxHandleClientDurationUs_ = handleDurationUs;
+    }
     return;
   }
 
@@ -62,6 +71,12 @@ void HttpCommandServer::update() {
     serverStarted_ = false;
     Serial.println("[HTTP] Wi-Fi disconnected; HTTP server stopped.");
   }
+}
+
+uint32_t HttpCommandServer::takeMaxHandleClientDurationUs() {
+  const uint32_t durationUs = maxHandleClientDurationUs_;
+  maxHandleClientDurationUs_ = 0;
+  return durationUs;
 }
 
 void HttpCommandServer::handleCommand() {
@@ -112,6 +127,16 @@ void HttpCommandServer::handleCommand() {
   Serial.println(response);
 }
 
+void HttpCommandServer::handleKeepAlive() {
+  if (!server_.hasArg("plain") || server_.arg("plain").isEmpty()) {
+    server_.send(400, "text/plain", "ERROR|MISSING_KEEPALIVE_BODY");
+    return;
+  }
+  const String response = commandProcessor_.processKeepAlive(server_.arg("plain"));
+  const bool isError = response.startsWith("ERROR|");
+  server_.send(isError ? 400 : 200, "text/plain", response);
+}
+
 void HttpCommandServer::handleDebugLog() {
   if (!server_.hasArg("plain")) {
     server_.send(400, "text/plain", "ERROR|MISSING_DEBUG_LOG");
@@ -147,10 +172,12 @@ void HttpCommandServer::handleDebugLog() {
 
 void HttpCommandServer::handleStatus() {
   String response;
-  response.reserve(160);
+  response.reserve(192);
 
   response += "MINISKIDSTER_STATUS\n";
   response += "WIFI=CONNECTED\n";
+  response += "PHONE=";
+  response += commandProcessor_.isPhoneConnected() ? "CONNECTED\n" : "DISCONNECTED\n";
   response += "IP=" + WiFi.localIP().toString() + "\n";
   response += "RSSI=" + String(WiFi.RSSI()) + " dBm\n";
   response += "FIRMWARE=";

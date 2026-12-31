@@ -11,19 +11,19 @@ Firmware for the MiniSkidster RC skid-steer vehicle, based on the classic ESP32 
 
 ## Current development stage
 
-**Stage 2.7 – Press-and-hold vehicle controls (ESP32 DevKit build 1.0.0-dev.19)**
+**Architecture 2.0 – centralized phone and control-lease supervision (firmware 2.0.0-dev.6).**
 
 Communication remains unchanged:
 
 1. **BLEManager** handles BLE discovery, Wi-Fi scanning/provisioning commands and BLE notifications.
 2. **WiFiManager** handles station connection and asynchronous scanning.
-3. **HttpCommandServer** exposes the HTTP API used by the MIT App Inventor Wi-Fi control screen.
+3. **HttpCommandServer** exposes the HTTP API used by the Android Studio Wi-Fi control application.
 4. **CommandProcessor** performs OLIVER-style COMMAND:DATA parsing and dispatches validated vehicle commands.
 5. **VehicleControl** coordinates left and right drive channels.
 6. **MotorDriver** applies the requested direction and PWM values to the four motor GPIOs.
-7. **VehicleControl** applies independent 600 ms keepalive timeouts to drive and servo movement.
+7. **SafetyManager** centrally supervises the global phone connection and independent DRIVE, ARM and BUCKET control leases. Each timeout is 600 ms; an expired control lease stops only that control, while global phone timeout stops all controls.
 
-BLE is used for discovery and Wi-Fi provisioning. Vehicle commands from the MIT app use HTTP over the local Wi-Fi network.
+BLE is used for discovery and Wi-Fi provisioning. Vehicle commands from the Android app use HTTP over the local Wi-Fi network.
 
 ## GPIO mapping – classic ESP32 DevKit
 
@@ -50,6 +50,20 @@ Use one resistor per LED. Do not connect an LED directly to a GPIO. Keep the DRV
 A lit LED indicates that its GPIO is being driven HIGH/PWM. At lower speed percentages the LED may appear dimmer because the output is PWM.
 
 ## HTTP API
+
+### POST /keepalive
+
+- URL: `http://<ESP32-IP>/keepalive`
+- Method: `POST`
+- Content-Type: `text/plain`.
+- Body: `DRIVE=0|1,ARM=0|1,BUCKET=0|1`, for example `DRIVE=1,ARM=0,BUCKET=1`.
+- Success response: `KEEPALIVE|CONNECTED`.
+- The body reports which controls the app currently considers held. The ESP32 renews only leases that are already active and reported as active. A flag cannot start or reactivate a control. A reported inactive control is stopped immediately if its lease is active.
+
+The Android app sends this request periodically while the Wi-Fi control connection is active (target interval: **200 ms**). Each valid request renews the global 600 ms phone-connection timer. It also renews an independent 600 ms control lease only when that control is already active and its corresponding flag is `1`. A flag of `0` stops an active control. A flag of `1` cannot start or reactivate a stopped or expired control. If keepalive is absent for 600 ms, the ESP32 marks the phone disconnected, clears all active leases, stops both drive motors and freezes incremental arm and bucket movement. A later keepalive restores the connection state but does not restart movement; a new operator command is required.
+
+**Important:** Keepalive is a supervision/lease-renewal message, not a movement-start command. The app must send a control command when a button is pressed, then use keepalive to maintain that already-active control while the button remains held. Do not rely on keepalive alone to start movement.
+
 
 ### POST /command
 
@@ -87,7 +101,7 @@ Examples:
 - Body: plain-text diagnostic log; angle brackets and vehicle command syntax are not required.
 - Maximum body size: **16,384 bytes (16 KiB)**.
 
-This endpoint is intended for transferring the MIT App Inventor app's saved timing/debug log to the ESP32 Serial Monitor. It prints the received text between `APP DEBUG LOG BEGIN` and `APP DEBUG LOG END` markers, followed by the received byte count.
+This endpoint is available for transferring an app-generated timing/debug log to the ESP32 Serial Monitor. It is diagnostic-only and is not part of normal vehicle control. It prints the received text between `APP DEBUG LOG BEGIN` and `APP DEBUG LOG END` markers, followed by the received byte count.
 
 The debug-log endpoint is separate from `POST /command`. It does **not** call CommandProcessor and cannot execute vehicle commands. A successful upload returns HTTP 200 with a response in the form `DEBUG_LOG_RECEIVED|<byte-count>`. Missing or empty bodies are rejected; payloads larger than 16 KiB receive HTTP 413.
 
@@ -111,7 +125,7 @@ The command parser splits once at the first colon, matching OLIVER's protocol co
 - `<DRIVE:0>`: both sides zero.
 - `<STOP>`: both sides zero.
 
-Each side accepts a signed value from −100 to +100. A single value is applied to both sides; two comma-separated values allow independent skid-steer control. During press-and-hold driving, the app repeats the active DRIVE command every 200 ms. If no DRIVE keepalive arrives for 600 ms, firmware stops both motors. `<DRIVE:0>` and `<STOP>` stop immediately.
+Each side accepts a signed value from −100 to +100. A single value is applied to both sides; two comma-separated values allow independent skid-steer control. Non-zero DRIVE commands are accepted only while the phone connection is active. SafetyManager supervises the independent 600 ms DRIVE lease and the global phone connection timer. The keepalive body reports the app's active-control flags. `<DRIVE:0>` and `<STOP>` stop immediately, including while the phone is disconnected.
 
 ## DRV8833 output model
 
@@ -200,7 +214,7 @@ The arm and bucket have independent press-and-hold commands over the existing HT
 | Hold BUCKET DOWN | `<BUCKET_MOVE:DOWN>` |
 | Release either BUCKET button | `<BUCKET_STOP>` |
 
-The app repeats the relevant MOVE command every **200 ms** while held and sends STOP immediately on release. Firmware changes the target by **1 degree every 20 ms** while the movement command remains active. If no keepalive arrives for **600 ms**, the firmware freezes that servo's target. Arm and bucket movement are independent. Sending the opposite MOVE command reverses direction immediately.
+The Android app sends the appropriate MOVE command once when the control is pressed and sends the matching STOP command immediately on release. While the button remains held, periodic keepalive requests report the corresponding flag as `1` (for example, `ARM=1`). The app must not repeatedly send MOVE commands as a substitute for keepalive. Firmware changes the target by **1 degree every 20 ms** while the movement command remains active. SafetyManager supervises the independent 600 ms ARM and BUCKET leases, as well as the global phone connection timeout. Arm and bucket movement are independent. Sending the opposite MOVE command reverses direction immediately.
 
 STOP freezes target movement; it does not cut servo power or PWM. The servo continues receiving its 50 Hz position-hold signal. The first movement command attaches PWM and establishes a software starting target of 90 degrees.
 
@@ -220,20 +234,27 @@ Direct angle commands `<ARM:angle>` and `<BUCKET:angle>` remain available for co
 
 Implementation and test report: `TEST_REPORTS/1.0.0-dev.18-press-hold-servo-control.md`. Hardware validation is pending.
 
-## Drive press-and-hold safety — dev.18
+## Analog joystick drive control — app interface decision
 
-The four drive controls use the existing speed values and command frames:
+The Android app replaces the four separate FW/BW/LH/RH drive buttons with one **spring-return analog virtual joystick**. This is an application-interface decision; it does not require a firmware protocol or GPIO change.
 
-| App button | While held | On release |
-|---|---|---|
-| FW | `<DRIVE:50>` | `<STOP>` |
-| BW | `<DRIVE:-50>` | `<STOP>` |
-| LH | `<DRIVE:50,-30>` | `<STOP>` |
-| RH | `<DRIVE:-30,50>` | `<STOP>` |
+The joystick reports two normalized axes:
+- `Y`: forward/backward demand (positive forward, negative reverse).
+- `X`: steering demand (positive/negative direction as defined consistently by the app).
 
-The app repeats the active DRIVE command every **200 ms** while a button is held. On release it sends **`<STOP>`** immediately. Firmware independently stops both motors if no DRIVE command is received for **600 ms**. A new valid DRIVE command refreshes the timeout. `<DRIVE:0>` and `<STOP>` stop both motors immediately.
+The app mixes the axes into independent left and right motor requests using differential/skid-steer mixing:
+- `left = Y + X`
+- `right = Y - X`
 
-The servo controls retain their independent ARM/BUCKET movement commands and 600 ms timeout. Drive timeout does not stop or alter either servo; servo timeout does not stop the drive motors.
+The app scales or normalizes the pair as necessary so neither side exceeds the configured speed limit or the firmware's accepted range of −100 to +100. The precise joystick sign convention and steering orientation must be verified during the first physical test.
+
+When the joystick moves away from centre, the app sends a complete `<DRIVE:left,right>` command through `POST /command`. It sends a new DRIVE command only when the requested output changes meaningfully; it must not continuously resend DRIVE as a substitute for keepalive. While the joystick remains displaced, periodic keepalive requests report `DRIVE=1` and renew the already-active DRIVE lease.
+
+When the joystick returns to centre or is released, the app immediately requests `<STOP>`; subsequent keepalive requests report `DRIVE=0`. The virtual stick must spring back to centre on release. Firmware independently stops both motors if the DRIVE lease is not renewed within **600 ms**, or if the global phone connection times out. `<DRIVE:0>` and `<STOP>` stop both motors immediately.
+
+The separate ARM and BUCKET press-and-hold controls remain unchanged: MOVE is sent once on press, keepalive renews the active lease, and the matching STOP is sent on release. Drive timeout does not stop or alter either servo; servo timeout does not stop the drive motors.
+
+The Android app's HTTP request scheduler must prevent overlapping requests and avoid accumulating stale movement commands. Safety STOP must not be hidden behind obsolete drive requests.
 
 ## Board-specific firmware plan
 
