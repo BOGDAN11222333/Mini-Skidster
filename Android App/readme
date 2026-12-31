@@ -1,0 +1,81 @@
+
+# Android App — Mini-Skidster
+
+## UI and project mapping
+
+The app will be a native Kotlin/Jetpack Compose application. Recreate the layout in
+`shared/index (1).html` in Compose; do not load the HTML in a WebView. The HTML is a
+visual reference, not an app runtime or vehicle protocol.
+
+Keep the shared control layout separate from project-specific behavior. Each project
+will provide its own control mapping in code, so the same layout can be reused without
+an in-app remapping screen. Controls that a project's firmware does not support must
+be disabled or omitted; they must not send placeholder commands.
+
+## Mini-Skidster drive mapping
+
+The virtual joystick is spring-returned. The Mini-Skidster project mapping converts
+normalized joystick axes into left and right motor percentages in the Android app:
+
+```text
+left  = Y + X
+right = Y - X
+```
+
+Clamp/normalize both outputs to the selected speed limit and the firmware's `-100..100`
+range. Verify the steering sign during a safe physical test. Send
+`<DRIVE:left,right>` over HTTP `POST /command` when output changes meaningfully. On
+joystick release, immediately send `<STOP>` and report `DRIVE=0` in keepalive. While
+driving, renew the active lease with `DRIVE=1` in keepalive; keepalive does not start
+movement. Target a 200 ms keepalive interval, below the firmware's 600 ms lease.
+
+ARM and BUCKET remain independent press-and-hold controls. Send their `*_MOVE`
+command once on press, `*_STOP` immediately on release, and set their keepalive flags
+only while held. Serialize HTTP requests so an obsolete movement request cannot delay
+a safety STOP.
+
+`<STOP>` is a drive-only stop: it stops both drive motors and does not stop ARM or
+BUCKET movement. Do not clear the servo keepalive flags when issuing drive STOP. The
+firmware's global phone-connection timeout clears all active control leases, stops the
+drive motors, and freezes incremental ARM/BUCKET movement. The independent DRIVE,
+ARM, and BUCKET lease timeouts stop only their respective controls. A timeout does not
+remove servo power; the servos continue holding their last commanded positions. After
+the global timeout, movement must not resume until the operator sends a new control
+command.
+
+## BLE and Wi-Fi provisioning
+
+Use BLE for device discovery and Wi-Fi provisioning, then use HTTP over Wi-Fi for
+vehicle commands:
+
+1. Discover and connect to the `MiniSkidster` BLE service.
+2. Request a Wi-Fi scan using `<SCAN_WIFI>` on the provisioning command RX
+   characteristic. Parse the existing `@B...@E` notification framing and
+   `WIFI_LIST_START`, `WIFI:<ssid>,<rssi>`, and `WIFI_LIST_END` messages.
+3. Send a `<WIFI_CONNECT:ssid,password>` provisioning frame over BLE, substituting
+   the selected SSID and password, and wait for the vehicle to join the network.
+4. Use the vehicle IP from status information to call HTTP `/status`, `/command`,
+   and `/keepalive`.
+
+BLE service and characteristic UUIDs, HTTP request formats, response formats, and
+lease behavior are defined in `../Firmware/MiniSkidster/README.md`; keep the Android
+implementation aligned with that contract.
+
+## Supported Mini-Skidster controls
+
+The initial app scope is BLE discovery/Wi-Fi provisioning, connection status, a
+speed-limited drive joystick, and ARM/BUCKET press-and-hold controls. Joystick release
+and the drive STOP control use `<STOP>`, which stops the drive motors. The current
+firmware has no vehicle-wide emergency-stop command, so do not label drive STOP as an
+emergency stop or imply that it stops the servos.
+
+The visual reference also contains horn, auxiliary, menu, mode, and emergency-stop
+controls that are not supported by the current firmware API. Do not wire those controls
+to guessed commands; keep them out of the active UI until the firmware contract defines
+their behavior.
+
+## Current status
+
+This branch contains the design reference and firmware, but no Android Studio project
+or app implementation yet. This document records the agreed implementation boundary
+and protocol mapping for that work.
