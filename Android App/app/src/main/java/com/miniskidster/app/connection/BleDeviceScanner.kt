@@ -99,12 +99,11 @@ class BleDeviceScanner(context: Context) {
     @SuppressLint("MissingPermission")
     private fun addResult(result: ScanResult) {
         val device = result.device
-        val name = result.scanRecord?.deviceName ?: try {
+        val name = (result.scanRecord?.deviceName ?: try {
             device.name
         } catch (_: SecurityException) {
             null
-        }
-        if (name != DEVICE_NAME) return
+        })?.takeIf { it.isNotBlank() } ?: "Unknown device"
 
         val found = BleDiscoveredDevice(name, result.rssi, device.address)
         val current = _state.value
