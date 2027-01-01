@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+      The ESP32 firmware currently exposes its local control API over HTTP.
+      Its IP address is assigned by the user's Wi-Fi network and is not fixed,
+      so a domain-specific exception cannot be used here.
+    -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
