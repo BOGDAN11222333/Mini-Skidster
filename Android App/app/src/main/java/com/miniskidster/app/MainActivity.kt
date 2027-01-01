@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -39,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +67,7 @@ import com.miniskidster.app.connection.BleDeviceScanner
 import com.miniskidster.app.connection.BleDiscoveredDevice
 import com.miniskidster.app.connection.BleConnectionStatus
 import com.miniskidster.app.connection.BleGattConnection
+import com.miniskidster.app.connection.HttpVehicleController
 import com.miniskidster.app.connection.WifiNetwork
 import com.miniskidster.app.ui.theme.MiniSkidsterTheme
 
@@ -95,8 +101,21 @@ private fun ControllerLayout(scanner: BleDeviceScanner) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val bleConnection = remember { BleGattConnection(context.applicationContext) }
     val bleConnectionState by bleConnection.state.collectAsState()
-    DisposableEffect(bleConnection) {
-        onDispose { bleConnection.close() }
+    val vehicleController = remember { HttpVehicleController() }
+    val vehicleControllerState by vehicleController.state.collectAsState()
+    LaunchedEffect(bleConnectionState.wifiConnected, bleConnectionState.wifiIpAddress) {
+        val ip = bleConnectionState.wifiIpAddress
+        if (bleConnectionState.wifiConnected && !ip.isNullOrBlank()) {
+            vehicleController.start(ip)
+        } else {
+            vehicleController.stop()
+        }
+    }
+    DisposableEffect(bleConnection, vehicleController) {
+        onDispose {
+            vehicleController.close()
+            bleConnection.close()
+        }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it }) scanner.startScan() else scanner.reportPermissionDenied()
@@ -141,7 +160,12 @@ private fun ControllerLayout(scanner: BleDeviceScanner) {
             onWifiSelect = { bleConnection.selectWifiNetwork(it) },
             onWifiConnect = { ssid, password -> bleConnection.connectWifi(ssid, password) }
         )
-        MainChassis(modifier = Modifier.weight(1f))
+        MainChassis(
+            modifier = Modifier.weight(1f),
+            driveEnabled = bleConnectionState.wifiConnected && !bleConnectionState.wifiIpAddress.isNullOrBlank(),
+            onDrive = { left, right -> vehicleController.drive(left, right) },
+            onDriveStop = { vehicleController.stopDrive() }
+        )
     }
 }
 
@@ -521,7 +545,12 @@ private fun FakeButton(text: String, enabled: Boolean, primary: Boolean = false,
 }
 
 @Composable
-private fun MainChassis(modifier: Modifier = Modifier) {
+private fun MainChassis(
+    modifier: Modifier = Modifier,
+    driveEnabled: Boolean = false,
+    onDrive: (Int, Int) -> Unit = { _, _ -> },
+    onDriveStop: () -> Unit = {}
+) {
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -531,7 +560,7 @@ private fun MainChassis(modifier: Modifier = Modifier) {
     ) {
         CircuitLines(modifier = Modifier.fillMaxSize())
         Row(modifier = Modifier.fillMaxSize()) {
-            LeftZone(modifier = Modifier.weight(1f))
+            LeftZone(modifier = Modifier.weight(1f), driveEnabled = driveEnabled, onDrive = onDrive, onDriveStop = onDriveStop)
             CenterZone(modifier = Modifier.weight(.9f))
             RightZone(modifier = Modifier.weight(1f))
         }
@@ -573,7 +602,12 @@ private fun CircuitLines(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LeftZone(modifier: Modifier = Modifier) {
+private fun LeftZone(
+    modifier: Modifier = Modifier,
+    driveEnabled: Boolean = false,
+    onDrive: (Int, Int) -> Unit = { _, _ -> },
+    onDriveStop: () -> Unit = {}
+) {
     Column(
         modifier = modifier.fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -586,7 +620,7 @@ private fun LeftZone(modifier: Modifier = Modifier) {
             RoundControl("HORN", 58.dp, enabled = false)
             RoundControl("FLOAT", 56.dp, enabled = false)
         }
-        Joystick()
+        Joystick(enabled = driveEnabled, onDrive = onDrive, onStop = onDriveStop)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -599,12 +633,72 @@ private fun LeftZone(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Joystick() {
+private fun Joystick(
+    enabled: Boolean,
+    onDrive: (Int, Int) -> Unit,
+    onStop: () -> Unit
+) {
+    var stickOffset by remember { mutableStateOf(Offset.Zero) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val knobRadiusPx = with(density) { 38.dp.toPx() }
+
+    fun updateDrive(offset: Offset, maxTravel: Float) {
+        val x = (offset.x / maxTravel).coerceIn(-1f, 1f)
+        val y = (-offset.y / maxTravel).coerceIn(-1f, 1f)
+        val magnitude = kotlin.math.sqrt(x * x + y * y)
+        if (magnitude < 0.06f) {
+            onStop()
+            return
+        }
+        val forward = y * 60f
+        val steering = x * 60f
+        val left = (forward + steering).coerceIn(-60f, 60f)
+        val right = (forward - steering).coerceIn(-60f, 60f)
+        val peak = maxOf(kotlin.math.abs(left), kotlin.math.abs(right), 60f)
+        onDrive(
+            (left / peak * 60f).toInt(),
+            (right / peak * 60f).toInt()
+        )
+    }
+
     Box(
         modifier = Modifier
             .size(196.dp)
             .background(Color(0xFF181A20), CircleShape)
-            .border(2.5.dp, Color(0xFF484D59), CircleShape),
+            .border(2.5.dp, Color(0xFF484D59), CircleShape)
+            .pointerInput(enabled) {
+                if (enabled) {
+                    detectDragGestures(
+                        onDragStart = { position ->
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val maxTravel = size.minDimension / 2f - knobRadiusPx
+                            val dx = position.x - center.x
+                            val dy = position.y - center.y
+                            val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                            val scale = if (distance > maxTravel) maxTravel / distance else 1f
+                            stickOffset = Offset(dx * scale, dy * scale)
+                            updateDrive(stickOffset, maxTravel)
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            val maxTravel = size.minDimension / 2f - knobRadiusPx
+                            val candidate = stickOffset + dragAmount
+                            val distance = kotlin.math.sqrt(candidate.x * candidate.x + candidate.y * candidate.y)
+                            val scale = if (distance > maxTravel) maxTravel / distance else 1f
+                            stickOffset = Offset(candidate.x * scale, candidate.y * scale)
+                            updateDrive(stickOffset, maxTravel)
+                        },
+                        onDragEnd = {
+                            stickOffset = Offset.Zero
+                            onStop()
+                        },
+                        onDragCancel = {
+                            stickOffset = Offset.Zero
+                            onStop()
+                        }
+                    )
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -616,17 +710,31 @@ private fun Joystick() {
         Text("BW", color = Red.copy(alpha = .75f), fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomCenter))
         Text("LH", color = Red.copy(alpha = .75f), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterStart))
         Text("RH", color = Red.copy(alpha = .75f), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterEnd))
-        Box(
-            modifier = Modifier
-                .size(76.dp)
-                .background(Color(0xFF20232A), CircleShape)
-                .border(2.5.dp, Red, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .border(1.5.dp, Red.copy(alpha = .65f), CircleShape)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                color = Color(0xFF20232A),
+                radius = knobRadiusPx,
+                center = center + stickOffset
+            )
+            drawCircle(
+                color = if (enabled) Red else RedDim,
+                radius = knobRadiusPx,
+                center = center + stickOffset,
+                style = Stroke(width = 2.5.dp.toPx())
+            )
+            drawCircle(
+                color = Red.copy(alpha = if (enabled) .65f else .25f),
+                radius = 17.dp.toPx(),
+                center = center + stickOffset,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        }
+        if (!enabled) {
+            Text(
+                "CONNECT WI-FI",
+                color = TextMuted,
+                fontSize = 9.sp,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
             )
         }
     }
