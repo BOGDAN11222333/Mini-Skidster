@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -162,7 +163,12 @@ private fun ControllerLayout(scanner: BleDeviceScanner) {
             modifier = Modifier.weight(1f),
             driveEnabled = bleConnectionState.wifiConnected && !bleConnectionState.wifiIpAddress.isNullOrBlank() && vehicleControllerState.connected,
             onDrive = { left, right -> vehicleController.drive(left, right) },
-            onDriveStop = { vehicleController.stopDrive() }
+            onDriveStop = { vehicleController.stopDrive() },
+            servoEnabled = bleConnectionState.wifiConnected && !bleConnectionState.wifiIpAddress.isNullOrBlank() && vehicleControllerState.connected,
+            onArmMove = { up -> vehicleController.moveArm(up) },
+            onArmStop = { vehicleController.stopArm() },
+            onBucketMove = { up -> vehicleController.moveBucket(up) },
+            onBucketStop = { vehicleController.stopBucket() }
         )
     }
 }
@@ -547,7 +553,12 @@ private fun MainChassis(
     modifier: Modifier = Modifier,
     driveEnabled: Boolean = false,
     onDrive: (Int, Int) -> Unit = { _, _ -> },
-    onDriveStop: () -> Unit = {}
+    onDriveStop: () -> Unit = {},
+    servoEnabled: Boolean = false,
+    onArmMove: (Boolean) -> Unit = {},
+    onArmStop: () -> Unit = {},
+    onBucketMove: (Boolean) -> Unit = {},
+    onBucketStop: () -> Unit = {}
 ) {
     Box(
         modifier = modifier
@@ -560,7 +571,14 @@ private fun MainChassis(
         Row(modifier = Modifier.fillMaxSize()) {
             LeftZone(modifier = Modifier.weight(1f), driveEnabled = driveEnabled, onDrive = onDrive, onDriveStop = onDriveStop)
             CenterZone(modifier = Modifier.weight(.9f))
-            RightZone(modifier = Modifier.weight(1f))
+            RightZone(
+                modifier = Modifier.weight(1f),
+                servoEnabled = servoEnabled,
+                onArmMove = onArmMove,
+                onArmStop = onArmStop,
+                onBucketMove = onBucketMove,
+                onBucketStop = onBucketStop
+            )
         }
     }
 }
@@ -776,7 +794,14 @@ private fun CenterZone(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RightZone(modifier: Modifier = Modifier) {
+private fun RightZone(
+    modifier: Modifier = Modifier,
+    servoEnabled: Boolean = false,
+    onArmMove: (Boolean) -> Unit = {},
+    onArmStop: () -> Unit = {},
+    onBucketMove: (Boolean) -> Unit = {},
+    onBucketStop: () -> Unit = {}
+) {
     Column(
         modifier = modifier.fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -787,9 +812,9 @@ private fun RightZone(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DisabledRocker("▲", "▼")
+            PressHoldRocker("▲", "▼", servoEnabled, onArmMove, onArmStop)
             DisabledRocker("«", "»")
-            DisabledRocker("▲", "▼")
+            PressHoldRocker("▲", "▼", servoEnabled, onBucketMove, onBucketStop)
             Box(
                 modifier = Modifier
                     .size(62.dp)
@@ -815,6 +840,53 @@ private fun RightZone(modifier: Modifier = Modifier) {
             }
         }
         FakeSlider("RPM", enabled = false)
+    }
+}
+
+@Composable
+private fun PressHoldRocker(
+    upLabel: String,
+    downLabel: String,
+    enabled: Boolean,
+    onMove: (Boolean) -> Unit,
+    onStop: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(42.dp)
+            .height(76.dp)
+            .background(Color(0xFF17191D), RoundedCornerShape(22.dp))
+            .border(1.dp, if (enabled) Red else Color(0xFF444954), RoundedCornerShape(22.dp))
+            .alpha(if (enabled) 1f else .45f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceEvenly
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .pointerInput(enabled) {
+                    if (enabled) detectTapGestures(onPress = {
+                        onMove(true)
+                        tryAwaitRelease()
+                        onStop()
+                    })
+                },
+            contentAlignment = Alignment.Center
+        ) { Text(upLabel, color = TextMain) }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .pointerInput(enabled) {
+                    if (enabled) detectTapGestures(onPress = {
+                        onMove(false)
+                        tryAwaitRelease()
+                        onStop()
+                    })
+                },
+            contentAlignment = Alignment.Center
+        ) { Text(downLabel, color = TextMain) }
     }
 }
 
