@@ -668,14 +668,14 @@ private fun Joystick(
             lastRequestedDrive = Pair(0, 0)
             return
         }
-        val forward = y * 60f
-        val steering = x * 60f
-        val left = (forward + steering).coerceIn(-60f, 60f)
-        val right = (forward - steering).coerceIn(-60f, 60f)
-        val peak = maxOf(kotlin.math.abs(left), kotlin.math.abs(right), 60f)
+        val forward = y * 80f
+        val steering = x * 80f
+        val left = (forward + steering).coerceIn(-80f, 80f)
+        val right = (forward - steering).coerceIn(-80f, 80f)
+        val peak = maxOf(kotlin.math.abs(left), kotlin.math.abs(right), 80f)
         val requested = Pair(
-            (left / peak * 60f).toInt(),
-            (right / peak * 60f).toInt()
+            (left / peak * 80f).toInt(),
+            (right / peak * 80f).toInt()
         )
         val previous = lastRequestedDrive
         if (previous == null || kotlin.math.abs(requested.first - previous.first) >= 3 ||
