@@ -145,19 +145,41 @@ class BleGattConnection(context: Context) {
                 return
             }
 
+            // Service discovery is sufficient to establish the BLE connection.
+            // Notification setup is tracked separately so a subscription problem
+            // does not tear down an otherwise valid GATT connection.
+            notificationBuffer.clear()
+            _state.value = State(status = BleConnectionStatus.CONNECTED)
+
             val txCharacteristic = service.getCharacteristic(TX_CHARACTERISTIC_UUID)
             if (!bluetoothGatt.setCharacteristicNotification(txCharacteristic, true)) {
-                failAndClose(bluetoothGatt, "Could not enable MiniSkidster notifications")
+                _state.value = State(
+                    status = BleConnectionStatus.CONNECTED,
+                    error = "Notification setup: setCharacteristicNotification() returned false"
+                )
                 return
             }
+
             val cccd = txCharacteristic.getDescriptor(CLIENT_CONFIGURATION_UUID)
             if (cccd == null) {
-                failAndClose(bluetoothGatt, "MiniSkidster notification descriptor is missing")
+                _state.value = State(
+                    status = BleConnectionStatus.CONNECTED,
+                    error = "Notification setup: CCCD descriptor is missing"
+                )
                 return
             }
+
             cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
             if (!bluetoothGatt.writeDescriptor(cccd)) {
-                failAndClose(bluetoothGatt, "Could not subscribe to MiniSkidster notifications")
+                _state.value = State(
+                    status = BleConnectionStatus.CONNECTED,
+                    error = "Notification setup: writeDescriptor() returned false"
+                )
+            } else {
+                _state.value = State(
+                    status = BleConnectionStatus.CONNECTED,
+                    error = "BLE connected; notification subscription pending"
+                )
             }
         }
 
@@ -169,7 +191,10 @@ class BleGattConnection(context: Context) {
         ) {
             if (gatt !== bluetoothGatt || descriptor.uuid != CLIENT_CONFIGURATION_UUID) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                failAndClose(bluetoothGatt, "Could not subscribe to MiniSkidster notifications ($status)")
+                _state.value = State(
+                    status = BleConnectionStatus.CONNECTED,
+                    error = "Notification subscription failed: GATT status=$status"
+                )
                 return
             }
             notificationBuffer.clear()
