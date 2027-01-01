@@ -8,6 +8,7 @@ public:
   void update();
   void setWiFiManager(WiFiManager* manager);
   String processCommand(const String& payload);
+  String processKeepAlive(const String& payload);
   String processProvisioningCommand(const String& payload);
 private:
   WiFiManager* wifiManager_ = nullptr;
