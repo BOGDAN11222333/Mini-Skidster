@@ -23,7 +23,7 @@ private:
                      uint32_t& lastCommandAt, uint32_t& lastStepAt,
                      bool up, const char* name);
   void stopMovement(int8_t& direction, const char* name);
-  void updateMovement(uint8_t pin, bool attached, int& angle, int8_t& direction,
+  void updateMovement(uint8_t pin, bool& attached, int& angle, int8_t& direction,
                       uint32_t& lastCommandAt, uint32_t& lastStepAt,
                       const char* name);
 };
