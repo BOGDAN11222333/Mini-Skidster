@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
@@ -15,6 +17,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
+data class WifiNetwork(
+    val ssid: String,
+    val rssiDbm: Int
+)
+
+
 /**
  * Owns one BLE GATT connection to the MiniSkidster ESP32.
  * A connection is considered successful only after the firmware service is discovered.
@@ -23,7 +31,11 @@ class BleGattConnection(context: Context) {
 
     data class State(
         val status: BleConnectionStatus = BleConnectionStatus.DISCONNECTED,
-        val error: String? = null
+        val error: String? = null,
+        val wifiScanning: Boolean = false,
+        val wifiNetworks: List<WifiNetwork> = emptyList(),
+        val selectedWifiNetwork: WifiNetwork? = null,
+        val wifiError: String? = null
     )
 
     private val appContext = context.applicationContext
@@ -32,6 +44,7 @@ class BleGattConnection(context: Context) {
     val state: StateFlow<State> = _state.asStateFlow()
 
     private var gatt: BluetoothGatt? = null
+    private val notificationBuffer = StringBuilder()
 
     @SuppressLint("MissingPermission")
     fun connect(device: BleDiscoveredDevice) {
@@ -123,22 +136,183 @@ class BleGattConnection(context: Context) {
             }
 
             val service = bluetoothGatt.getService(SERVICE_UUID)
-            val hasRequiredCharacteristics = service != null &&
-                service.getCharacteristic(INFO_CHARACTERISTIC_UUID) != null &&
-                service.getCharacteristic(RX_CHARACTERISTIC_UUID) != null &&
-                service.getCharacteristic(TX_CHARACTERISTIC_UUID) != null
-
-            if (!hasRequiredCharacteristics) {
+            if (service == null ||
+                service.getCharacteristic(INFO_CHARACTERISTIC_UUID) == null ||
+                service.getCharacteristic(RX_CHARACTERISTIC_UUID) == null ||
+                service.getCharacteristic(TX_CHARACTERISTIC_UUID) == null
+            ) {
                 failAndClose(bluetoothGatt, "This device does not expose the MiniSkidster BLE service")
                 return
             }
 
+            val txCharacteristic = service.getCharacteristic(TX_CHARACTERISTIC_UUID)
+            if (!bluetoothGatt.setCharacteristicNotification(txCharacteristic, true)) {
+                failAndClose(bluetoothGatt, "Could not enable MiniSkidster notifications")
+                return
+            }
+            val cccd = txCharacteristic.getDescriptor(CLIENT_CONFIGURATION_UUID)
+            if (cccd == null) {
+                failAndClose(bluetoothGatt, "MiniSkidster notification descriptor is missing")
+                return
+            }
+            cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            if (!bluetoothGatt.writeDescriptor(cccd)) {
+                failAndClose(bluetoothGatt, "Could not subscribe to MiniSkidster notifications")
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        override fun onDescriptorWrite(
+            bluetoothGatt: BluetoothGatt,
+            descriptor: BluetoothGattDescriptor,
+            status: Int
+        ) {
+            if (gatt !== bluetoothGatt || descriptor.uuid != CLIENT_CONFIGURATION_UUID) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                failAndClose(bluetoothGatt, "Could not subscribe to MiniSkidster notifications ($status)")
+                return
+            }
+            notificationBuffer.clear()
             _state.value = State(status = BleConnectionStatus.CONNECTED)
+        }
+
+        override fun onCharacteristicChanged(
+            bluetoothGatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic
+        ) {
+            if (gatt === bluetoothGatt && characteristic.uuid == TX_CHARACTERISTIC_UUID) {
+                characteristic.value?.let { consumeNotification(String(it, Charsets.UTF_8)) }
+            }
+        }
+
+        override fun onCharacteristicChanged(
+            bluetoothGatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray
+        ) {
+            if (gatt === bluetoothGatt && characteristic.uuid == TX_CHARACTERISTIC_UUID) {
+                consumeNotification(String(value, Charsets.UTF_8))
+            }
+        }
+
+        override fun onCharacteristicWrite(
+            bluetoothGatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+            if (gatt !== bluetoothGatt || characteristic.uuid != RX_CHARACTERISTIC_UUID) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                _state.value = _state.value.copy(
+                    wifiScanning = false,
+                    wifiError = "ESP32 did not accept the Wi-Fi scan request ($status)"
+                )
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun requestWifiScan() {
+        val current = _state.value
+        if (current.status != BleConnectionStatus.CONNECTED || current.wifiScanning) return
+        val currentGatt = gatt ?: run {
+            _state.value = current.copy(wifiError = "BLE connection is not available")
+            return
+        }
+        val rx = currentGatt.getService(SERVICE_UUID)?.getCharacteristic(RX_CHARACTERISTIC_UUID)
+        if (rx == null) {
+            _state.value = current.copy(wifiError = "MiniSkidster command characteristic is missing")
+            return
+        }
+
+        notificationBuffer.clear()
+        _state.value = current.copy(
+            wifiScanning = true,
+            wifiNetworks = emptyList(),
+            selectedWifiNetwork = null,
+            wifiError = null
+        )
+        rx.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        rx.value = "<SCAN_WIFI>".toByteArray(Charsets.UTF_8)
+        val accepted = try {
+            currentGatt.writeCharacteristic(rx)
+        } catch (_: SecurityException) {
+            false
+        }
+        if (!accepted) {
+            _state.value = _state.value.copy(
+                wifiScanning = false,
+                wifiError = "Could not send Wi-Fi scan request"
+            )
+        }
+    }
+
+    fun selectWifiNetwork(network: WifiNetwork) {
+        _state.value = _state.value.copy(selectedWifiNetwork = network)
+    }
+
+    private fun consumeNotification(chunk: String) {
+        notificationBuffer.append(chunk)
+        if (notificationBuffer.length > 4096) notificationBuffer.clear()
+
+        while (true) {
+            val start = notificationBuffer.indexOf("@B")
+            if (start < 0) {
+                notificationBuffer.clear()
+                return
+            }
+            if (start > 0) notificationBuffer.delete(0, start)
+            val end = notificationBuffer.indexOf("@E", 2)
+            if (end < 0) return
+
+            val payload = notificationBuffer.substring(2, end)
+            notificationBuffer.delete(0, end + 2)
+            handleProvisioningResponse(payload)
+        }
+    }
+
+    private fun handleProvisioningResponse(payload: String) {
+        when {
+            payload == "WIFI_SCAN_STARTED" -> {
+                _state.value = _state.value.copy(wifiScanning = true, wifiError = null)
+            }
+            payload == "<WIFI_LIST_START>" -> {
+                _state.value = _state.value.copy(
+                    wifiScanning = true,
+                    wifiNetworks = emptyList(),
+                    selectedWifiNetwork = null,
+                    wifiError = null
+                )
+            }
+            payload.startsWith("<WIFI:") && payload.endsWith(">") -> {
+                val data = payload.substring(6, payload.length - 1)
+                val separator = data.lastIndexOf(',')
+                if (separator > 0) {
+                    val ssid = data.substring(0, separator)
+                    val rssi = data.substring(separator + 1).toIntOrNull()
+                    if (ssid.isNotBlank() && rssi != null) {
+                        val network = WifiNetwork(ssid, rssi)
+                        val updated = (_state.value.wifiNetworks.filterNot { it.ssid == ssid } + network)
+                            .sortedByDescending { it.rssiDbm }
+                        _state.value = _state.value.copy(wifiNetworks = updated)
+                    }
+                }
+            }
+            payload == "<WIFI_LIST_END>" -> {
+                val networks = _state.value.wifiNetworks
+                _state.value = _state.value.copy(
+                    wifiScanning = false,
+                    wifiError = if (networks.isEmpty()) "No Wi-Fi networks found" else null
+                )
+            }
+            payload.startsWith("ERROR|") -> {
+                _state.value = _state.value.copy(wifiScanning = false, wifiError = payload)
+            }
         }
     }
 
     @SuppressLint("MissingPermission")
     fun disconnect() {
+        notificationBuffer.clear()
         val current = gatt
         gatt = null
         if (current != null) {
@@ -183,5 +357,6 @@ class BleGattConnection(context: Context) {
         private val INFO_CHARACTERISTIC_UUID = UUID.fromString("7b2e0002-6d3a-4f8c-9b21-5a7d3c8e1000")
         private val RX_CHARACTERISTIC_UUID = UUID.fromString("7b2e0005-6d3a-4f8c-9b21-5a7d3c8e1000")
         private val TX_CHARACTERISTIC_UUID = UUID.fromString("7b2e0006-6d3a-4f8c-9b21-5a7d3c8e1000")
+        private val CLIENT_CONFIGURATION_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }

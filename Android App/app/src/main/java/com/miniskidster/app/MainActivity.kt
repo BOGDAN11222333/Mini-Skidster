@@ -57,6 +57,7 @@ import com.miniskidster.app.connection.BleDeviceScanner
 import com.miniskidster.app.connection.BleDiscoveredDevice
 import com.miniskidster.app.connection.BleConnectionStatus
 import com.miniskidster.app.connection.BleGattConnection
+import com.miniskidster.app.connection.WifiNetwork
 import com.miniskidster.app.ui.theme.MiniSkidsterTheme
 
 private val Background = Color(0xFF0C0D10)
@@ -123,7 +124,13 @@ private fun ControllerLayout(scanner: BleDeviceScanner) {
                     bleConnection.connect(selected)
                 }
             },
-            onDisconnect = { bleConnection.disconnect() }
+            onDisconnect = { bleConnection.disconnect() },
+            wifiNetworks = bleConnectionState.wifiNetworks,
+            selectedWifiNetwork = bleConnectionState.selectedWifiNetwork,
+            wifiScanning = bleConnectionState.wifiScanning,
+            wifiError = bleConnectionState.wifiError,
+            onWifiScan = { bleConnection.requestWifiScan() },
+            onWifiSelect = { bleConnection.selectWifiNetwork(it) }
         )
         MainChassis(modifier = Modifier.weight(1f))
     }
@@ -137,7 +144,13 @@ private fun TopBar(
     onStop: () -> Unit,
     onSelect: (BleDiscoveredDevice) -> Unit,
     onConnect: () -> Unit,
-    onDisconnect: () -> Unit
+    onDisconnect: () -> Unit,
+    wifiNetworks: List<WifiNetwork>,
+    selectedWifiNetwork: WifiNetwork?,
+    wifiScanning: Boolean,
+    wifiError: String?,
+    onWifiScan: () -> Unit,
+    onWifiSelect: (WifiNetwork) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -170,8 +183,20 @@ private fun TopBar(
         GeneralInfoCard(modifier = Modifier.weight(1f))
         ConnectionCard(
             title = "Wi-Fi",
-            status = "Disconnected",
+            status = when {
+                wifiScanning -> "Scanning"
+                wifiError != null -> "Scan error"
+                wifiNetworks.isNotEmpty() -> "${wifiNetworks.size} networks found"
+                else -> "Not connected"
+            },
             connected = false,
+            wifiNetworks = wifiNetworks,
+            selectedWifiNetwork = selectedWifiNetwork,
+            wifiScanning = wifiScanning,
+            wifiError = wifiError,
+            wifiEnabled = connectionState.status == BleConnectionStatus.CONNECTED,
+            onWifiScan = onWifiScan,
+            onWifiSelect = onWifiSelect,
             modifier = Modifier.weight(1.45f)
         )
         RoundControl(
@@ -199,6 +224,13 @@ private fun ConnectionCard(
     connectionError: String? = null,
     onConnect: () -> Unit = {},
     onDisconnect: () -> Unit = {},
+    wifiNetworks: List<WifiNetwork> = emptyList(),
+    selectedWifiNetwork: WifiNetwork? = null,
+    wifiScanning: Boolean = false,
+    wifiError: String? = null,
+    wifiEnabled: Boolean = false,
+    onWifiScan: () -> Unit = {},
+    onWifiSelect: (WifiNetwork) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -230,9 +262,29 @@ private fun ConnectionCard(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Box {
-                FakeSelect(if (title != "BLE") "Select Wi-Fi" else selectedDevice?.let { it.name + " (" + it.rssi + " dBm)" } ?: "Select Device", Modifier.clickable(enabled = title == "BLE" && devices.isNotEmpty()) { expanded = true })
+                val selectorText = if (title == "BLE") {
+                    selectedDevice?.let { it.name + " (" + it.rssi + " dBm)" } ?: "Select Device"
+                } else {
+                    selectedWifiNetwork?.let { it.ssid + " (" + it.rssiDbm + " dBm)" } ?: "Select Wi-Fi"
+                }
+                val canOpenList = if (title == "BLE") devices.isNotEmpty() else wifiNetworks.isNotEmpty()
+                FakeSelect(selectorText, Modifier.clickable(enabled = canOpenList) { expanded = true })
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    devices.forEach { device -> DropdownMenuItem(text = { Text(device.name + " • " + device.rssi + " dBm") }, onClick = { onSelect(device); expanded = false }) }
+                    if (title == "BLE") {
+                        devices.forEach { device ->
+                            DropdownMenuItem(
+                                text = { Text(device.name + " • " + device.rssi + " dBm") },
+                                onClick = { onSelect(device); expanded = false }
+                            )
+                        }
+                    } else {
+                        wifiNetworks.forEach { network ->
+                            DropdownMenuItem(
+                                text = { Text(network.ssid + " • " + network.rssiDbm + " dBm") },
+                                onClick = { onWifiSelect(network); expanded = false }
+                            )
+                        }
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -285,11 +337,27 @@ private fun ConnectionCard(
                         }
                     }
                 } else {
+                    Button(
+                        onClick = onWifiScan,
+                        enabled = wifiEnabled && !wifiScanning,
+                        modifier = Modifier.height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF24272E),
+                            contentColor = TextMain,
+                            disabledContainerColor = Color(0xFF24272E),
+                            disabledContentColor = TextMuted
+                        )
+                    ) {
+                        Text(if (wifiScanning) "Scanning" else "Scan", fontSize = 11.sp)
+                    }
                     FakeButton("Connect", enabled = false, primary = true)
                 }
             }
-            val visibleError = connectionError ?: error
-            if (title == "BLE" && (scanTapFeedback.isNotEmpty() || visibleError != null)) {
+            val visibleError = if (title == "BLE") connectionError ?: error else wifiError
+            if ((title == "BLE" && (scanTapFeedback.isNotEmpty() || visibleError != null)) ||
+                (title == "Wi-Fi" && wifiError != null)
+            ) {
                 Text(
                     visibleError ?: scanTapFeedback,
                     color = if (visibleError == null) Green else Color(0xFFFF7777),
