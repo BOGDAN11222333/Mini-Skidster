@@ -5,6 +5,12 @@ namespace {
 constexpr uint8_t SERVO_PWM_RESOLUTION_BITS = 14;
 constexpr uint32_t SERVO_PWM_PERIOD_US = 1000000UL / MiniSkidsterConfig::SERVO_FREQUENCY_HZ;
 constexpr uint32_t SERVO_PWM_MAX_DUTY = (1UL << SERVO_PWM_RESOLUTION_BITS) - 1UL;
+uint16_t servoAngleToPulseUs(int angle) {
+  angle = constrain(angle, 0, 180);
+  return MiniSkidsterConfig::SERVO_MIN_PULSE_US +
+      ((static_cast<uint32_t>(angle) * (MiniSkidsterConfig::SERVO_MAX_PULSE_US -
+        MiniSkidsterConfig::SERVO_MIN_PULSE_US)) / 180UL);
+}
 uint32_t pulseToDuty(uint16_t pulseUs) {
   return (static_cast<uint32_t>(pulseUs) * SERVO_PWM_MAX_DUTY) / SERVO_PWM_PERIOD_US;
 }
@@ -16,6 +22,22 @@ int armServoMinimumAngle() {
 }
 int armServoMaximumAngle() {
   return armLogicalToServoAngle(MiniSkidsterConfig::ARM_LOWER_LIMIT_DEG);
+}
+void printServoStatus(const char* name, int servoAngle, bool isArm) {
+  const uint16_t pulseUs = servoAngleToPulseUs(servoAngle);
+  Serial.print("[SERVO] "); Serial.print(name);
+  if (isArm) {
+    const int logicalAngle = armLogicalToServoAngle(servoAngle);
+    Serial.print(" logical="); Serial.print(logicalAngle); Serial.print(" deg");
+    Serial.print(" (limits "); Serial.print(MiniSkidsterConfig::ARM_LOWER_LIMIT_DEG);
+    Serial.print("-"); Serial.print(MiniSkidsterConfig::ARM_UPPER_LIMIT_DEG); Serial.print(" deg)");
+  } else {
+    Serial.print(" position="); Serial.print(servoAngle); Serial.print(" deg");
+    Serial.print(" (limits "); Serial.print(MiniSkidsterConfig::SERVO_MIN_ANGLE_DEG);
+    Serial.print("-"); Serial.print(MiniSkidsterConfig::SERVO_MAX_ANGLE_DEG); Serial.print(" deg)");
+  }
+  Serial.print("; servo angle="); Serial.print(servoAngle);
+  Serial.print(" deg; PWM="); Serial.print(pulseUs); Serial.println(" us");
 }
 }
 
@@ -43,9 +65,7 @@ bool ServoControl::attachServo(uint8_t pin, bool& attached, const char* name) {
 bool ServoControl::writeServoAngle(uint8_t pin, bool& attached, int angle, const char* name) {
   angle = constrain(angle, 0, 180);
   if (!attachServo(pin, attached, name)) return false;
-  const uint16_t pulseUs = MiniSkidsterConfig::SERVO_MIN_PULSE_US +
-      ((static_cast<uint32_t>(angle) * (MiniSkidsterConfig::SERVO_MAX_PULSE_US -
-        MiniSkidsterConfig::SERVO_MIN_PULSE_US)) / 180UL);
+  const uint16_t pulseUs = servoAngleToPulseUs(angle);
   ledcWrite(pin, pulseToDuty(pulseUs));
   return true;
 }
@@ -60,7 +80,7 @@ bool ServoControl::setArmAngle(int angle) {
   const int servoAngle = armLogicalToServoAngle(angle);
   if (!writeServoAngle(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, servoAngle, "ARM")) return false;
   armAngle_ = servoAngle;
-  Serial.print("[SERVO] ARM logical position set to "); Serial.println(angle);
+  printServoStatus("ARM", armAngle_, true);
   return true;
 }
 bool ServoControl::setBucketAngle(int angle) {
@@ -68,7 +88,7 @@ bool ServoControl::setBucketAngle(int angle) {
   bucketDirection_ = 0;
   if (!writeServoAngle(MiniSkidsterConfig::BUCKET_SERVO_PIN, bucketAttached_, angle, "BUCKET")) return false;
   bucketAngle_ = angle;
-  Serial.print("[SERVO] BUCKET position set to "); Serial.println(bucketAngle_);
+  printServoStatus("BUCKET", bucketAngle_, false);
   return true;
 }
 
@@ -82,8 +102,9 @@ bool ServoControl::startMovement(uint8_t pin, bool& attached, int& angle, int8_t
   if (!attached) {
     angle = isArm ? MiniSkidsterConfig::ARM_ELECTRICAL_ZERO_DEG : 90;
     if (!writeServoAngle(pin, attached, angle, name)) return false;
+    printServoStatus(name, angle, isArm);
     Serial.print("[SERVO] "); Serial.print(name);
-    Serial.print(" initialized at "); Serial.print(angle); Serial.println(" degrees.");
+    Serial.println(" initialized.");
   }
   const int requestedDirection = (up ? 1 : -1) * (isArm ? -1 : 1);
   if ((requestedDirection > 0 && angle >= maximumAngle) ||
@@ -91,6 +112,7 @@ bool ServoControl::startMovement(uint8_t pin, bool& attached, int& angle, int8_t
     direction = 0;
     Serial.print("[SERVO] "); Serial.print(name);
     Serial.println(" is already at the requested travel limit.");
+    printServoStatus(name, angle, isArm);
     return true;
   }
   direction = requestedDirection;
@@ -145,10 +167,12 @@ void ServoControl::updateMovement(uint8_t pin, bool& attached, int& angle, int8_
     direction = 0;
     Serial.print("[SERVO] "); Serial.print(name);
     Serial.println(" configured angle limit reached; movement frozen.");
+    printServoStatus(name, angle, isArm);
     return;
   }
   if (writeServoAngle(pin, attached, nextAngle, name)) {
     angle = nextAngle;
+    printServoStatus(name, angle, isArm);
   } else {
     direction = 0;
     Serial.print("[SERVO] "); Serial.print(name);
