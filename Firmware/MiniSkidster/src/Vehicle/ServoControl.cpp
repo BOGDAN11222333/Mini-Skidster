@@ -8,6 +8,15 @@ constexpr uint32_t SERVO_PWM_MAX_DUTY = (1UL << SERVO_PWM_RESOLUTION_BITS) - 1UL
 uint32_t pulseToDuty(uint16_t pulseUs) {
   return (static_cast<uint32_t>(pulseUs) * SERVO_PWM_MAX_DUTY) / SERVO_PWM_PERIOD_US;
 }
+int armLogicalToServoAngle(int logicalAngle) {
+  return (2 * MiniSkidsterConfig::ARM_ELECTRICAL_ZERO_DEG) - logicalAngle;
+}
+int armServoMinimumAngle() {
+  return armLogicalToServoAngle(MiniSkidsterConfig::ARM_UPPER_LIMIT_DEG);
+}
+int armServoMaximumAngle() {
+  return armLogicalToServoAngle(MiniSkidsterConfig::ARM_LOWER_LIMIT_DEG);
+}
 }
 
 bool ServoControl::begin() {
@@ -42,11 +51,16 @@ bool ServoControl::writeServoAngle(uint8_t pin, bool& attached, int angle, const
 }
 
 bool ServoControl::setArmAngle(int angle) {
-  if (angle < 0 || angle > 180) return false;
+  if (angle < MiniSkidsterConfig::ARM_LOWER_LIMIT_DEG ||
+      angle > MiniSkidsterConfig::ARM_UPPER_LIMIT_DEG) {
+    Serial.println("[SERVO] ARM angle rejected: configured travel limit.");
+    return false;
+  }
   armDirection_ = 0;
-  if (!writeServoAngle(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, angle, "ARM")) return false;
-  armAngle_ = angle;
-  Serial.print("[SERVO] ARM position set to "); Serial.println(armAngle_);
+  const int servoAngle = armLogicalToServoAngle(angle);
+  if (!writeServoAngle(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, servoAngle, "ARM")) return false;
+  armAngle_ = servoAngle;
+  Serial.print("[SERVO] ARM logical position set to "); Serial.println(angle);
   return true;
 }
 bool ServoControl::setBucketAngle(int angle) {
@@ -59,25 +73,40 @@ bool ServoControl::setBucketAngle(int angle) {
 }
 
 bool ServoControl::startMovement(uint8_t pin, bool& attached, int& angle, int8_t& direction,
-    uint32_t& lastStepAt, bool up, const char* name) {
+    uint32_t& lastCommandAt, uint32_t& lastStepAt, bool up, const char* name) {
+  const bool isArm = strcmp(name, "ARM") == 0;
+  const int minimumAngle = isArm ? armServoMinimumAngle()
+                                 : MiniSkidsterConfig::SERVO_MIN_ANGLE_DEG;
+  const int maximumAngle = isArm ? armServoMaximumAngle()
+                                 : MiniSkidsterConfig::SERVO_MAX_ANGLE_DEG;
   if (!attached) {
-    angle = 90;
+    angle = isArm ? MiniSkidsterConfig::ARM_ELECTRICAL_ZERO_DEG : 90;
     if (!writeServoAngle(pin, attached, angle, name)) return false;
-    Serial.print("[SERVO] "); Serial.print(name); Serial.println(" initialized at 90 degrees.");
+    Serial.print("[SERVO] "); Serial.print(name);
+    Serial.print(" initialized at "); Serial.print(angle); Serial.println(" degrees.");
   }
-  direction = up ? 1 : -1;
-  lastStepAt = millis();
+  const int requestedDirection = (up ? 1 : -1) * (isArm ? -1 : 1);
+  if ((requestedDirection > 0 && angle >= maximumAngle) ||
+      (requestedDirection < 0 && angle <= minimumAngle)) {
+    direction = 0;
+    Serial.print("[SERVO] "); Serial.print(name);
+    Serial.println(" is already at the requested travel limit.");
+    return true;
+  }
+  direction = requestedDirection;
+  lastCommandAt = millis();
+  lastStepAt = lastCommandAt;
   Serial.print("[SERVO] "); Serial.print(name);
   Serial.println(up ? " movement UP active." : " movement DOWN active.");
   return true;
 }
 bool ServoControl::startArmMovement(bool up) {
   return startMovement(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, armAngle_,
-      armDirection_, armLastStepAt_, up, "ARM");
+      armDirection_, armLastCommandAt_, armLastStepAt_, up, "ARM");
 }
 bool ServoControl::startBucketMovement(bool up) {
   return startMovement(MiniSkidsterConfig::BUCKET_SERVO_PIN, bucketAttached_, bucketAngle_,
-      bucketDirection_, bucketLastStepAt_, up, "BUCKET");
+      bucketDirection_, bucketLastCommandAt_, bucketLastStepAt_, up, "BUCKET");
 }
 void ServoControl::stopMovement(int8_t& direction, const char* name) {
   if (direction == 0) return;
@@ -88,15 +117,31 @@ void ServoControl::stopMovement(int8_t& direction, const char* name) {
 void ServoControl::stopArmMovement() { stopMovement(armDirection_, "ARM"); }
 void ServoControl::stopBucketMovement() { stopMovement(bucketDirection_, "BUCKET"); }
 
-void ServoControl::updateMovement(uint8_t pin, bool attached, int& angle, int8_t& direction,
-    uint32_t& lastStepAt, const char* name) {
+void ServoControl::refreshActiveMovementTimeouts() {
+  const uint32_t now = millis();
+  if (armDirection_ != 0) armLastCommandAt_ = now;
+  if (bucketDirection_ != 0) bucketLastCommandAt_ = now;
+}
+
+void ServoControl::updateMovement(uint8_t pin, bool& attached, int& angle, int8_t& direction,
+    uint32_t& lastCommandAt, uint32_t& lastStepAt, const char* name) {
   if (direction == 0 || !attached) return;
   const uint32_t now = millis();
+  if (now - lastCommandAt >= MiniSkidsterConfig::SERVO_COMMAND_TIMEOUT_MS) {
+    direction = 0;
+    Serial.print("[SERVO] "); Serial.print(name);
+    Serial.println(" safety timeout; movement frozen.");
+    return;
+  }
   if (now - lastStepAt < MiniSkidsterConfig::SERVO_MOVE_INTERVAL_MS) return;
   lastStepAt = now;
+  const bool isArm = strcmp(name, "ARM") == 0;
+  const int minimumAngle = isArm ? armServoMinimumAngle()
+                                 : MiniSkidsterConfig::SERVO_MIN_ANGLE_DEG;
+  const int maximumAngle = isArm ? armServoMaximumAngle()
+                                 : MiniSkidsterConfig::SERVO_MAX_ANGLE_DEG;
   const int nextAngle = angle + direction * MiniSkidsterConfig::SERVO_MOVE_STEP_DEG;
-  if (nextAngle < MiniSkidsterConfig::SERVO_MIN_ANGLE_DEG ||
-      nextAngle > MiniSkidsterConfig::SERVO_MAX_ANGLE_DEG) {
+  if (nextAngle < minimumAngle || nextAngle > maximumAngle) {
     direction = 0;
     Serial.print("[SERVO] "); Serial.print(name);
     Serial.println(" configured angle limit reached; movement frozen.");
@@ -112,7 +157,7 @@ void ServoControl::updateMovement(uint8_t pin, bool attached, int& angle, int8_t
 }
 void ServoControl::update() {
   updateMovement(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, armAngle_,
-      armDirection_, armLastStepAt_, "ARM");
+      armDirection_, armLastCommandAt_, armLastStepAt_, "ARM");
   updateMovement(MiniSkidsterConfig::BUCKET_SERVO_PIN, bucketAttached_, bucketAngle_,
-      bucketDirection_, bucketLastStepAt_, "BUCKET");
+      bucketDirection_, bucketLastCommandAt_, bucketLastStepAt_, "BUCKET");
 }

@@ -18,9 +18,6 @@ public:
   // Starts/stops the server as Wi-Fi connectivity changes and services clients.
   void update();
 
-  // Returns and clears the longest handleClient() duration since the previous read.
-  uint32_t takeMaxHandleClientDurationUs();
-
 private:
   void handleCommand();
   void handleKeepAlive();
@@ -34,5 +31,8 @@ private:
 
   bool routesRegistered_ = false;
   bool serverStarted_ = false;
-  uint32_t maxHandleClientDurationUs_ = 0;
+
+  // Serial-only timing diagnostics for valid HTTP command arrivals.
+  uint32_t lastCommandTimestampMs_ = 0;
+  bool commandTimingInitialized_ = false;
 };

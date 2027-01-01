@@ -21,12 +21,12 @@ void HttpCommandServer::begin() {
     handleCommand();
   });
 
-  server_.on("/keepalive", HTTP_POST, [this]() {
-    handleKeepAlive();
-  });
-
   server_.on("/status", HTTP_GET, [this]() {
     handleStatus();
+  });
+
+  server_.on("/keepalive", HTTP_POST, [this]() {
+    handleKeepAlive();
   });
 
   server_.on("/debug-log", HTTP_POST, [this]() {
@@ -57,12 +57,7 @@ void HttpCommandServer::update() {
       Serial.println("/command");
     }
 
-    const uint32_t handleStartUs = micros();
     server_.handleClient();
-    const uint32_t handleDurationUs = micros() - handleStartUs;
-    if (handleDurationUs > maxHandleClientDurationUs_) {
-      maxHandleClientDurationUs_ = handleDurationUs;
-    }
     return;
   }
 
@@ -71,12 +66,6 @@ void HttpCommandServer::update() {
     serverStarted_ = false;
     Serial.println("[HTTP] Wi-Fi disconnected; HTTP server stopped.");
   }
-}
-
-uint32_t HttpCommandServer::takeMaxHandleClientDurationUs() {
-  const uint32_t durationUs = maxHandleClientDurationUs_;
-  maxHandleClientDurationUs_ = 0;
-  return durationUs;
 }
 
 void HttpCommandServer::handleCommand() {
@@ -115,6 +104,21 @@ void HttpCommandServer::handleCommand() {
     return;
   }
 
+  // Measure arrival intervals for valid HTTP commands. This diagnostic is
+  // written directly to Serial and is not added to the app debug-log payload.
+  const uint32_t currentTimestampMs = millis();
+  const uint32_t intervalMs = commandTimingInitialized_
+                                  ? currentTimestampMs - lastCommandTimestampMs_
+                                  : 0;
+
+  lastCommandTimestampMs_ = currentTimestampMs;
+  commandTimingInitialized_ = true;
+
+  Serial.printf("[TIMING] %lu ms | %s | +%lu ms\n",
+                static_cast<unsigned long>(currentTimestampMs),
+                frame.c_str(),
+                static_cast<unsigned long>(intervalMs));
+
   Serial.print("[HTTP] Command received: ");
   Serial.println(frame);
 
@@ -128,8 +132,8 @@ void HttpCommandServer::handleCommand() {
 }
 
 void HttpCommandServer::handleKeepAlive() {
-  if (!server_.hasArg("plain") || server_.arg("plain").isEmpty()) {
-    server_.send(400, "text/plain", "ERROR|MISSING_KEEPALIVE_BODY");
+  if (!server_.hasArg("plain")) {
+    server_.send(400, "text/plain", "ERROR|MISSING_BODY");
     return;
   }
   const String response = commandProcessor_.processKeepAlive(server_.arg("plain"));
@@ -151,9 +155,9 @@ void HttpCommandServer::handleDebugLog() {
   }
 
   // Keep diagnostic uploads bounded; this endpoint never executes commands.
-  if (logText.length() > 16384) {
+  if (logText.length() > 4096) {
     server_.send(413, "text/plain", "ERROR|DEBUG_LOG_TOO_LARGE");
-    Serial.println("[DEBUG LOG] Rejected: payload exceeds 16384 bytes.");
+    Serial.println("[DEBUG LOG] Rejected: payload exceeds 4096 bytes.");
     return;
   }
 
@@ -172,12 +176,10 @@ void HttpCommandServer::handleDebugLog() {
 
 void HttpCommandServer::handleStatus() {
   String response;
-  response.reserve(192);
+  response.reserve(160);
 
   response += "MINISKIDSTER_STATUS\n";
   response += "WIFI=CONNECTED\n";
-  response += "PHONE=";
-  response += commandProcessor_.isPhoneConnected() ? "CONNECTED\n" : "DISCONNECTED\n";
   response += "IP=" + WiFi.localIP().toString() + "\n";
   response += "RSSI=" + String(WiFi.RSSI()) + " dBm\n";
   response += "FIRMWARE=";
