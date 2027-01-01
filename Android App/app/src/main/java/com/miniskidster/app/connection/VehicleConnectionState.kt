@@ -8,6 +8,7 @@ enum class BleConnectionStatus {
     DISCONNECTED,
     SCANNING,
     CONNECTING,
+    DISCOVERING_SERVICES,
     CONNECTED
 }
 

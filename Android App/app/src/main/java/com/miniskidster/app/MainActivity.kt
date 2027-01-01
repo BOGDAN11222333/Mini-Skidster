@@ -35,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.miniskidster.app.connection.BleDeviceScanner
 import com.miniskidster.app.connection.BleDiscoveredDevice
+import com.miniskidster.app.connection.BleConnectionStatus
+import com.miniskidster.app.connection.BleGattConnection
 import com.miniskidster.app.ui.theme.MiniSkidsterTheme
 
 private val Background = Color(0xFF0C0D10)
@@ -84,6 +87,11 @@ class MainActivity : ComponentActivity() {
 private fun ControllerLayout(scanner: BleDeviceScanner) {
     val scanState by scanner.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val bleConnection = remember { BleGattConnection(context.applicationContext) }
+    val bleConnectionState by bleConnection.state.collectAsState()
+    DisposableEffect(bleConnection) {
+        onDispose { bleConnection.close() }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it }) scanner.startScan() else scanner.reportPermissionDenied()
     }
@@ -103,13 +111,34 @@ private fun ControllerLayout(scanner: BleDeviceScanner) {
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        TopBar(scanState, { requestScan() }, { scanner.stopScan() }, { scanner.selectDevice(it) })
+        TopBar(
+            scanState = scanState,
+            connectionState = bleConnectionState,
+            onScan = { requestScan() },
+            onStop = { scanner.stopScan() },
+            onSelect = { scanner.selectDevice(it) },
+            onConnect = {
+                scanState.selectedDevice?.let { selected ->
+                    scanner.stopScan()
+                    bleConnection.connect(selected)
+                }
+            },
+            onDisconnect = { bleConnection.disconnect() }
+        )
         MainChassis(modifier = Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun TopBar(scanState: BleDeviceScanner.State, onScan: () -> Unit, onStop: () -> Unit, onSelect: (BleDiscoveredDevice) -> Unit) {
+private fun TopBar(
+    scanState: BleDeviceScanner.State,
+    connectionState: BleGattConnection.State,
+    onScan: () -> Unit,
+    onStop: () -> Unit,
+    onSelect: (BleDiscoveredDevice) -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -118,8 +147,15 @@ private fun TopBar(scanState: BleDeviceScanner.State, onScan: () -> Unit, onStop
     ) {
         ConnectionCard(
             title = "BLE",
-            status = scanState.statusText,
-            connected = false,
+            status = when (connectionState.status) {
+                BleConnectionStatus.CONNECTED -> "Connected"
+                BleConnectionStatus.CONNECTING -> "Connecting"
+                BleConnectionStatus.DISCOVERING_SERVICES -> "Checking vehicle"
+                else -> scanState.statusText
+            },
+            connected = connectionState.status == BleConnectionStatus.CONNECTED,
+            bleStatus = connectionState.status,
+            connectionError = connectionState.error,
             devices = scanState.devices,
             selectedDevice = scanState.selectedDevice,
             scanning = scanState.isScanning,
@@ -127,6 +163,8 @@ private fun TopBar(scanState: BleDeviceScanner.State, onScan: () -> Unit, onStop
             onScan = onScan,
             onStop = onStop,
             onSelect = onSelect,
+            onConnect = onConnect,
+            onDisconnect = onDisconnect,
             modifier = Modifier.weight(1.25f)
         )
         GeneralInfoCard(modifier = Modifier.weight(1f))
@@ -157,6 +195,10 @@ private fun ConnectionCard(
     onScan: () -> Unit = {},
     onStop: () -> Unit = {},
     onSelect: (BleDiscoveredDevice) -> Unit = {},
+    bleStatus: BleConnectionStatus = BleConnectionStatus.DISCONNECTED,
+    connectionError: String? = null,
+    onConnect: () -> Unit = {},
+    onDisconnect: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -188,7 +230,7 @@ private fun ConnectionCard(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Box {
-                FakeSelect(if (title != "BLE") "Select Wi-Fi" else selectedDevice?.let { it.name + " (" + it.rssi + " dBm)" } ?: if (devices.isEmpty()) "Select Device" else "Select MiniSkidster", Modifier.clickable(enabled = title == "BLE" && devices.isNotEmpty()) { expanded = true })
+                FakeSelect(if (title != "BLE") "Select Wi-Fi" else selectedDevice?.let { it.name + " (" + it.rssi + " dBm)" } ?: "Select Device", Modifier.clickable(enabled = title == "BLE" && devices.isNotEmpty()) { expanded = true })
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     devices.forEach { device -> DropdownMenuItem(text = { Text(device.name + " • " + device.rssi + " dBm") }, onClick = { onSelect(device); expanded = false }) }
                 }
@@ -211,12 +253,46 @@ private fun ConnectionCard(
                 ) {
                     Text(if (scanning) "Stop" else "Scan", fontSize = 11.sp)
                 }
-                FakeButton("Connect", enabled = false, primary = true)
+                if (title == "BLE") {
+                    if (connected) {
+                        Button(
+                            onClick = onDisconnect,
+                            modifier = Modifier.height(32.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF542020),
+                                contentColor = TextMain
+                            )
+                        ) { Text("Disconnect", fontSize = 11.sp) }
+                    } else {
+                        Button(
+                            onClick = onConnect,
+                            enabled = selectedDevice?.name == BleDeviceScanner.DEVICE_NAME &&
+                                bleStatus == BleConnectionStatus.DISCONNECTED,
+                            modifier = Modifier.height(32.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF1B2D20),
+                                contentColor = Color(0xFFB7FFD0),
+                                disabledContainerColor = Color(0xFF24272E),
+                                disabledContentColor = TextMuted
+                            )
+                        ) {
+                            Text(
+                                if (bleStatus == BleConnectionStatus.DISCONNECTED) "Connect" else "Connecting",
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                } else {
+                    FakeButton("Connect", enabled = false, primary = true)
+                }
             }
-            if (title == "BLE" && (scanTapFeedback.isNotEmpty() || error != null)) {
+            val visibleError = connectionError ?: error
+            if (title == "BLE" && (scanTapFeedback.isNotEmpty() || visibleError != null)) {
                 Text(
-                    scanTapFeedback.ifEmpty { error.orEmpty() },
-                    color = if (scanTapFeedback.isNotEmpty()) Green else Color(0xFFFF7777),
+                    visibleError ?: scanTapFeedback,
+                    color = if (visibleError == null) Green else Color(0xFFFF7777),
                     fontSize = 8.sp,
                     maxLines = 1
                 )
