@@ -46,6 +46,19 @@ The arm servo logical direction has been reversed in firmware while preserving i
 
 See [Firmware documentation](Firmware/MiniSkidster/README.md) for the API, control behavior, wiring notes and staged test procedure.
 
+## Safety warning: unexpected motor activation
+
+**An unresolved safety issue has been observed on the ESP32-C3 hardware:** after a firmware upload/reset, the drive motors may briefly behave erratically. Similar unexpected motor activity has also been observed when the first servo movement command is issued after startup; subsequent operation appeared normal in the reported test.
+
+- Treat this behaviour as a safety-critical fault. Do not operate the vehicle on the floor or continue normal motor testing until the cause has been identified and the fix verified.
+- During firmware uploads and initial investigation, disconnect motor power where practical. If powered tests are necessary, raise and securely restrain the vehicle so the wheels cannot touch the ground.
+- Inspect the DRV8833 `nSLEEP` connection and the motor driver's default state during ESP32 reset/boot. Do not leave `nSLEEP` floating; confirm the exact driver module circuit and pinout before changing wiring.
+- Investigate the interaction between motor PWM initialization and the first-time servo PWM attachment, as well as possible power/reset transients.
+- The root cause has **not** been confirmed. Do not assume that `nSLEEP`, PWM allocation or any single suspected factor is the explanation.
+- A software stop command alone is not a substitute for a hardware-safe motor-driver state during reset and startup.
+
+Record the investigation and verified corrective action before marking this issue resolved.
+
 ## Android application
 
 The official controller is the native Android application in `Android App/`, built with Kotlin and Jetpack Compose. It communicates with the ESP32-C3 using:
@@ -68,6 +81,7 @@ MIT App Inventor projects on older branches are historical references; the nativ
 - Android-to-ESP32-C3 Wi-Fi control connection: user-tested.
 - C3 arm servo direction reversal: implemented in firmware; physical confirmation is still pending.
 - Firmware build and final end-to-end hardware validation of this exact milestone: pending.
+- Unexpected motor activation during startup/first servo initialization: **unresolved; investigate before further powered operation.**
 
 Use the staged procedure in the firmware README before running the vehicle under power. Test servo travel with the linkage unloaded and the vehicle safely raised and restrained.
 
