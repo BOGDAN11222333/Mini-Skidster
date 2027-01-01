@@ -111,7 +111,7 @@ void ServoControl::refreshActiveMovementTimeouts() {
   if (bucketDirection_ != 0) bucketLastCommandAt_ = now;
 }
 
-void ServoControl::updateMovement(uint8_t pin, bool attached, int& angle, int8_t& direction,
+void ServoControl::updateMovement(uint8_t pin, bool& attached, int& angle, int8_t& direction,
     uint32_t& lastCommandAt, uint32_t& lastStepAt, const char* name) {
   if (direction == 0 || !attached) return;
   const uint32_t now = millis();
@@ -135,7 +135,7 @@ void ServoControl::updateMovement(uint8_t pin, bool attached, int& angle, int8_t
     Serial.println(" configured angle limit reached; movement frozen.");
     return;
   }
-  if (writeServoAngle(pin, const_cast<bool&>(attached), nextAngle, name)) {
+  if (writeServoAngle(pin, attached, nextAngle, name)) {
     angle = nextAngle;
   } else {
     direction = 0;
