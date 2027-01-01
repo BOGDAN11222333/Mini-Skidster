@@ -30,7 +30,7 @@ class HttpVehicleController {
         val error: String? = null
     )
 
-    private data class DriveRequest(val left: Int, val right: Int)
+    private data class DriveRequest(val left: Int, val right: Int, val generation: Long)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val requestMutex = Mutex()
@@ -40,6 +40,7 @@ class HttpVehicleController {
 
     @Volatile private var baseUrl: String? = null
     @Volatile private var driveActive = false
+    @Volatile private var generation = 0L
     private var keepAliveJob: Job? = null
     private var driveWorkerJob: Job? = null
     private var lastDriveRequest: DriveRequest? = null
@@ -48,7 +49,8 @@ class HttpVehicleController {
         driveWorkerJob = scope.launch {
             for (request in driveRequests) {
                 val host = baseUrl ?: continue
-                if (request == lastDriveRequest) continue
+                if (request.generation != generation) continue
+                if (request.left == lastDriveRequest?.left && request.right == lastDriveRequest?.right) continue
                 val frame = if (request.left == 0 && request.right == 0) {
                     "<STOP>"
                 } else {
@@ -57,8 +59,8 @@ class HttpVehicleController {
                 val success = requestMutex.withLock {
                     post(host, "/command", frame).first
                 }
-                if (success) {
-                    lastDriveRequest = request
+                if (success && request.generation == generation) {
+                    lastDriveRequest = DriveRequest(request.left, request.right, request.generation)
                     driveActive = request.left != 0 || request.right != 0
                     _state.value = _state.value.copy(error = null)
                 }
@@ -73,6 +75,7 @@ class HttpVehicleController {
         if (baseUrl == newBaseUrl && keepAliveJob?.isActive == true) return
 
         keepAliveJob?.cancel()
+        generation++
         baseUrl = newBaseUrl
         driveActive = false
         lastDriveRequest = null
@@ -106,17 +109,18 @@ class HttpVehicleController {
     fun drive(left: Int, right: Int) {
         if (baseUrl == null) return
         driveRequests.trySend(
-            DriveRequest(left.coerceIn(-100, 100), right.coerceIn(-100, 100))
+            DriveRequest(left.coerceIn(-100, 100), right.coerceIn(-100, 100), generation)
         )
     }
 
     fun stopDrive() {
-        if (baseUrl != null) driveRequests.trySend(DriveRequest(0, 0))
+        if (baseUrl != null) driveRequests.trySend(DriveRequest(0, 0, generation))
     }
 
     fun stop() {
         keepAliveJob?.cancel()
         keepAliveJob = null
+        generation++
         baseUrl = null
         driveActive = false
         lastDriveRequest = null
