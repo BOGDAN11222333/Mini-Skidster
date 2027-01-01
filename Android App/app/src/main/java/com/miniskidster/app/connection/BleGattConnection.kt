@@ -35,6 +35,9 @@ class BleGattConnection(context: Context) {
         val wifiScanning: Boolean = false,
         val wifiNetworks: List<WifiNetwork> = emptyList(),
         val selectedWifiNetwork: WifiNetwork? = null,
+        val wifiConnecting: Boolean = false,
+        val wifiConnected: Boolean = false,
+        val wifiIpAddress: String? = null,
         val wifiError: String? = null
     )
 
@@ -229,7 +232,8 @@ class BleGattConnection(context: Context) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 _state.value = _state.value.copy(
                     wifiScanning = false,
-                    wifiError = "ESP32 did not accept the Wi-Fi scan request ($status)"
+                    wifiConnecting = false,
+                    wifiError = "ESP32 did not accept the BLE request ($status)"
                 )
             }
         }
@@ -271,8 +275,52 @@ class BleGattConnection(context: Context) {
         }
     }
 
+    @SuppressLint("MissingPermission")
+    fun connectWifi(ssid: String, password: String) {
+        val current = _state.value
+        if (current.status != BleConnectionStatus.CONNECTED) {
+            _state.value = current.copy(wifiError = "BLE connection is not available")
+            return
+        }
+        if (ssid.isBlank() || ssid.length > 32 || password.length > 63) {
+            _state.value = current.copy(wifiError = "SSID or password length is invalid")
+            return
+        }
+        val currentGatt = gatt ?: run {
+            _state.value = current.copy(wifiError = "BLE connection is not available")
+            return
+        }
+        val rx = currentGatt.getService(SERVICE_UUID)?.getCharacteristic(RX_CHARACTERISTIC_UUID)
+        if (rx == null) {
+            _state.value = current.copy(wifiError = "MiniSkidster command characteristic is missing")
+            return
+        }
+
+        notificationBuffer.clear()
+        _state.value = current.copy(
+            wifiScanning = false,
+            wifiConnecting = true,
+            wifiConnected = false,
+            wifiIpAddress = null,
+            wifiError = null
+        )
+        rx.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        rx.value = "<WIFI_CONNECT:$ssid,$password>".toByteArray(Charsets.UTF_8)
+        val accepted = try {
+            currentGatt.writeCharacteristic(rx)
+        } catch (_: SecurityException) {
+            false
+        }
+        if (!accepted) {
+            _state.value = _state.value.copy(
+                wifiConnecting = false,
+                wifiError = "Could not send Wi-Fi connection request"
+            )
+        }
+    }
+
     fun selectWifiNetwork(network: WifiNetwork) {
-        _state.value = _state.value.copy(selectedWifiNetwork = network)
+        _state.value = _state.value.copy(selectedWifiNetwork = network, wifiError = null)
     }
 
     private fun consumeNotification(chunk: String) {
@@ -329,8 +377,37 @@ class BleGattConnection(context: Context) {
                     wifiError = if (networks.isEmpty()) "No Wi-Fi networks found" else null
                 )
             }
-            payload.startsWith("ERROR|") -> {
-                _state.value = _state.value.copy(wifiScanning = false, wifiError = payload)
+            payload == "WIFI_CONNECT_REQUESTED" || payload == "<WIFI_CONNECTING>" -> {
+                _state.value = _state.value.copy(wifiConnecting = true, wifiConnected = false, wifiError = null)
+            }
+            payload.startsWith("<WIFI_CONNECTED:") && payload.endsWith(">") -> {
+                val ipAddress = payload.removePrefix("<WIFI_CONNECTED:").removeSuffix(">")
+                _state.value = _state.value.copy(
+                    wifiConnecting = false,
+                    wifiConnected = true,
+                    wifiIpAddress = ipAddress,
+                    wifiError = null
+                )
+            }
+            payload == "<WIFI_RETRYING>" -> {
+                _state.value = _state.value.copy(wifiConnecting = true, wifiConnected = false, wifiError = "Retrying Wi-Fi connection")
+            }
+            payload == "<WIFI_FAILED>" -> {
+                _state.value = _state.value.copy(wifiConnecting = false, wifiConnected = false, wifiError = "Wi-Fi connection failed")
+            }
+            payload == "<WIFI_DISCONNECTED>" -> {
+                _state.value = _state.value.copy(
+                    wifiConnecting = false,
+                    wifiConnected = false,
+                    wifiIpAddress = null
+                )
+            }
+            payload == "WIFI_CONNECT_BUSY" || payload.startsWith("ERROR|") -> {
+                _state.value = _state.value.copy(
+                    wifiScanning = false,
+                    wifiConnecting = false,
+                    wifiError = payload.removePrefix("ERROR|").replace('_', ' ').lowercase()
+                )
             }
         }
     }

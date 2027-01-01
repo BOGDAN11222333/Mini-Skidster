@@ -28,8 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
@@ -49,6 +52,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -128,9 +133,13 @@ private fun ControllerLayout(scanner: BleDeviceScanner) {
             wifiNetworks = bleConnectionState.wifiNetworks,
             selectedWifiNetwork = bleConnectionState.selectedWifiNetwork,
             wifiScanning = bleConnectionState.wifiScanning,
+            wifiConnecting = bleConnectionState.wifiConnecting,
+            wifiConnected = bleConnectionState.wifiConnected,
+            wifiIpAddress = bleConnectionState.wifiIpAddress,
             wifiError = bleConnectionState.wifiError,
             onWifiScan = { bleConnection.requestWifiScan() },
-            onWifiSelect = { bleConnection.selectWifiNetwork(it) }
+            onWifiSelect = { bleConnection.selectWifiNetwork(it) },
+            onWifiConnect = { ssid, password -> bleConnection.connectWifi(ssid, password) }
         )
         MainChassis(modifier = Modifier.weight(1f))
     }
@@ -148,9 +157,13 @@ private fun TopBar(
     wifiNetworks: List<WifiNetwork>,
     selectedWifiNetwork: WifiNetwork?,
     wifiScanning: Boolean,
+    wifiConnecting: Boolean,
+    wifiConnected: Boolean,
+    wifiIpAddress: String?,
     wifiError: String?,
     onWifiScan: () -> Unit,
-    onWifiSelect: (WifiNetwork) -> Unit
+    onWifiSelect: (WifiNetwork) -> Unit,
+    onWifiConnect: (String, String) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -184,19 +197,25 @@ private fun TopBar(
         ConnectionCard(
             title = "Wi-Fi",
             status = when {
+                wifiConnected -> "Connected"
+                wifiConnecting -> "Connecting"
                 wifiScanning -> "Scanning"
-                wifiError != null -> "Scan error"
+                wifiError != null -> "Connection error"
                 wifiNetworks.isNotEmpty() -> "${wifiNetworks.size} networks found"
                 else -> "Not connected"
             },
-            connected = false,
+            connected = wifiConnected,
             wifiNetworks = wifiNetworks,
             selectedWifiNetwork = selectedWifiNetwork,
             wifiScanning = wifiScanning,
+            wifiConnecting = wifiConnecting,
+            wifiConnected = wifiConnected,
+            wifiIpAddress = wifiIpAddress,
             wifiError = wifiError,
             wifiEnabled = connectionState.status == BleConnectionStatus.CONNECTED,
             onWifiScan = onWifiScan,
             onWifiSelect = onWifiSelect,
+            onWifiConnect = onWifiConnect,
             modifier = Modifier.weight(1.45f)
         )
         RoundControl(
@@ -227,14 +246,21 @@ private fun ConnectionCard(
     wifiNetworks: List<WifiNetwork> = emptyList(),
     selectedWifiNetwork: WifiNetwork? = null,
     wifiScanning: Boolean = false,
+    wifiConnecting: Boolean = false,
+    wifiConnected: Boolean = false,
+    wifiIpAddress: String? = null,
     wifiError: String? = null,
     wifiEnabled: Boolean = false,
     onWifiScan: () -> Unit = {},
     onWifiSelect: (WifiNetwork) -> Unit = {},
+    onWifiConnect: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
     var scanTapFeedback by remember { mutableStateOf("") }
+    var showWifiPasswordDialog by remember { mutableStateOf(false) }
+    var wifiPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .fillMaxHeight()
@@ -351,8 +377,26 @@ private fun ConnectionCard(
                     ) {
                         Text(if (wifiScanning) "Scanning" else "Scan", fontSize = 11.sp)
                     }
-                    FakeButton("Connect", enabled = false, primary = true)
+                    Button(
+                        onClick = {
+                            wifiPassword = ""
+                            passwordVisible = false
+                            showWifiPasswordDialog = true
+                        },
+                        enabled = selectedWifiNetwork != null && wifiEnabled && !wifiConnecting && !wifiConnected,
+                        modifier = Modifier.height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF1B2D20),
+                            contentColor = Color(0xFFB7FFD0),
+                            disabledContainerColor = Color(0xFF24272E),
+                            disabledContentColor = TextMuted
+                        )
+                    ) { Text("Connect", fontSize = 11.sp) }
                 }
+            }
+            if (title == "Wi-Fi" && wifiConnected && !wifiIpAddress.isNullOrBlank()) {
+                Text("IP: $wifiIpAddress", color = Green, fontSize = 8.sp, maxLines = 1)
             }
             val visibleError = if (title == "BLE") connectionError ?: error else wifiError
             if ((title == "BLE" && (scanTapFeedback.isNotEmpty() || visibleError != null)) ||
@@ -366,6 +410,45 @@ private fun ConnectionCard(
                 )
             }
         }
+    }
+
+    if (title == "Wi-Fi" && showWifiPasswordDialog && selectedWifiNetwork != null) {
+        AlertDialog(
+            onDismissRequest = { showWifiPasswordDialog = false; wifiPassword = ""; passwordVisible = false },
+            title = { Text("Connect to ${selectedWifiNetwork.ssid}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter the Wi-Fi password.", color = TextMuted)
+                    OutlinedTextField(
+                        value = wifiPassword,
+                        onValueChange = { if (it.length <= 63) wifiPassword = it },
+                        singleLine = true,
+                        label = { Text("Password") },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            TextButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Text(if (passwordVisible) "Hide" else "Show")
+                            }
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onWifiConnect(selectedWifiNetwork.ssid, wifiPassword)
+                        wifiPassword = ""
+                        passwordVisible = false
+                        showWifiPasswordDialog = false
+                    }
+                ) { Text("Connect") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWifiPasswordDialog = false; wifiPassword = ""; passwordVisible = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
