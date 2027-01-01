@@ -42,7 +42,11 @@ bool ServoControl::writeServoAngle(uint8_t pin, bool& attached, int angle, const
 }
 
 bool ServoControl::setArmAngle(int angle) {
-  if (angle < 0 || angle > 180) return false;
+  if (angle < MiniSkidsterConfig::ARM_LOWER_LIMIT_DEG ||
+      angle > MiniSkidsterConfig::ARM_UPPER_LIMIT_DEG) {
+    Serial.println("[SERVO] ARM angle rejected: configured travel limit.");
+    return false;
+  }
   armDirection_ = 0;
   if (!writeServoAngle(MiniSkidsterConfig::ARM_SERVO_PIN, armAttached_, angle, "ARM")) return false;
   armAngle_ = angle;
@@ -60,10 +64,22 @@ bool ServoControl::setBucketAngle(int angle) {
 
 bool ServoControl::startMovement(uint8_t pin, bool& attached, int& angle, int8_t& direction,
     uint32_t& lastCommandAt, uint32_t& lastStepAt, bool up, const char* name) {
+  const bool isArm = strcmp(name, "ARM") == 0;
+  const int minimumAngle = isArm ? MiniSkidsterConfig::ARM_LOWER_LIMIT_DEG
+                                 : MiniSkidsterConfig::SERVO_MIN_ANGLE_DEG;
+  const int maximumAngle = isArm ? MiniSkidsterConfig::ARM_UPPER_LIMIT_DEG
+                                 : MiniSkidsterConfig::SERVO_MAX_ANGLE_DEG;
   if (!attached) {
-    angle = 90;
+    angle = isArm ? MiniSkidsterConfig::ARM_ELECTRICAL_ZERO_DEG : 90;
     if (!writeServoAngle(pin, attached, angle, name)) return false;
-    Serial.print("[SERVO] "); Serial.print(name); Serial.println(" initialized at 90 degrees.");
+    Serial.print("[SERVO] "); Serial.print(name);
+    Serial.print(" initialized at "); Serial.print(angle); Serial.println(" degrees.");
+  }
+  if ((up && angle >= maximumAngle) || (!up && angle <= minimumAngle)) {
+    direction = 0;
+    Serial.print("[SERVO] "); Serial.print(name);
+    Serial.println(" is already at the requested travel limit.");
+    return true;
   }
   direction = up ? 1 : -1;
   lastCommandAt = millis();
@@ -107,15 +123,19 @@ void ServoControl::updateMovement(uint8_t pin, bool attached, int& angle, int8_t
   }
   if (now - lastStepAt < MiniSkidsterConfig::SERVO_MOVE_INTERVAL_MS) return;
   lastStepAt = now;
+  const bool isArm = strcmp(name, "ARM") == 0;
+  const int minimumAngle = isArm ? MiniSkidsterConfig::ARM_LOWER_LIMIT_DEG
+                                 : MiniSkidsterConfig::SERVO_MIN_ANGLE_DEG;
+  const int maximumAngle = isArm ? MiniSkidsterConfig::ARM_UPPER_LIMIT_DEG
+                                 : MiniSkidsterConfig::SERVO_MAX_ANGLE_DEG;
   const int nextAngle = angle + direction * MiniSkidsterConfig::SERVO_MOVE_STEP_DEG;
-  if (nextAngle < MiniSkidsterConfig::SERVO_MIN_ANGLE_DEG ||
-      nextAngle > MiniSkidsterConfig::SERVO_MAX_ANGLE_DEG) {
+  if (nextAngle < minimumAngle || nextAngle > maximumAngle) {
     direction = 0;
     Serial.print("[SERVO] "); Serial.print(name);
     Serial.println(" configured angle limit reached; movement frozen.");
     return;
   }
-  if (writeServoAngle(pin, attached, nextAngle, name)) {
+  if (writeServoAngle(pin, const_cast<bool&>(attached), nextAngle, name)) {
     angle = nextAngle;
   } else {
     direction = 0;
