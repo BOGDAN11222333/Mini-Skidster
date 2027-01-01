@@ -25,6 +25,10 @@ void HttpCommandServer::begin() {
     handleStatus();
   });
 
+  server_.on("/keepalive", HTTP_POST, [this]() {
+    handleKeepAlive();
+  });
+
   server_.on("/debug-log", HTTP_POST, [this]() {
     handleDebugLog();
   });
@@ -34,7 +38,7 @@ void HttpCommandServer::begin() {
   });
 
   routesRegistered_ = true;
-  Serial.println("[HTTP] Routes registered: POST /command, GET /status, POST /debug-log");
+  Serial.println("[HTTP] Routes registered: POST /command, POST /keepalive, GET /status, POST /debug-log");
   Serial.println("[HTTP] Server will start after Wi-Fi connects.");
 }
 
@@ -125,6 +129,16 @@ void HttpCommandServer::handleCommand() {
 
   Serial.print("[HTTP] Command response: ");
   Serial.println(response);
+}
+
+void HttpCommandServer::handleKeepAlive() {
+  if (!server_.hasArg("plain")) {
+    server_.send(400, "text/plain", "ERROR|MISSING_BODY");
+    return;
+  }
+  const String response = commandProcessor_.processKeepAlive(server_.arg("plain"));
+  const bool isError = response.startsWith("ERROR|");
+  server_.send(isError ? 400 : 200, "text/plain", response);
 }
 
 void HttpCommandServer::handleDebugLog() {
