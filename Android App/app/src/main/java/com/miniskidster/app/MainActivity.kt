@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -162,7 +160,7 @@ private fun ControllerLayout(scanner: BleDeviceScanner) {
         )
         MainChassis(
             modifier = Modifier.weight(1f),
-            driveEnabled = bleConnectionState.wifiConnected && !bleConnectionState.wifiIpAddress.isNullOrBlank(),
+            driveEnabled = bleConnectionState.wifiConnected && !bleConnectionState.wifiIpAddress.isNullOrBlank() && vehicleControllerState.connected,
             onDrive = { left, right -> vehicleController.drive(left, right) },
             onDriveStop = { vehicleController.stopDrive() }
         )
@@ -641,13 +639,15 @@ private fun Joystick(
     var stickOffset by remember { mutableStateOf(Offset.Zero) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val knobRadiusPx = with(density) { 38.dp.toPx() }
+    var lastRequestedDrive by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     fun updateDrive(offset: Offset, maxTravel: Float) {
         val x = (offset.x / maxTravel).coerceIn(-1f, 1f)
         val y = (-offset.y / maxTravel).coerceIn(-1f, 1f)
         val magnitude = kotlin.math.sqrt(x * x + y * y)
         if (magnitude < 0.06f) {
-            onStop()
+            if (lastRequestedDrive != Pair(0, 0)) onStop()
+            lastRequestedDrive = Pair(0, 0)
             return
         }
         val forward = y * 60f
@@ -655,10 +655,16 @@ private fun Joystick(
         val left = (forward + steering).coerceIn(-60f, 60f)
         val right = (forward - steering).coerceIn(-60f, 60f)
         val peak = maxOf(kotlin.math.abs(left), kotlin.math.abs(right), 60f)
-        onDrive(
+        val requested = Pair(
             (left / peak * 60f).toInt(),
             (right / peak * 60f).toInt()
         )
+        val previous = lastRequestedDrive
+        if (previous == null || kotlin.math.abs(requested.first - previous.first) >= 3 ||
+            kotlin.math.abs(requested.second - previous.second) >= 3) {
+            onDrive(requested.first, requested.second)
+            lastRequestedDrive = requested
+        }
     }
 
     Box(
@@ -690,10 +696,12 @@ private fun Joystick(
                         },
                         onDragEnd = {
                             stickOffset = Offset.Zero
+                            lastRequestedDrive = Pair(0, 0)
                             onStop()
                         },
                         onDragCancel = {
                             stickOffset = Offset.Zero
+                            lastRequestedDrive = Pair(0, 0)
                             onStop()
                         }
                     )
