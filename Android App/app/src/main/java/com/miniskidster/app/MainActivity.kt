@@ -314,22 +314,21 @@ private fun ConnectionCard(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Button(
-                    onClick = {
-                        scanTapFeedback = "Button works — starting scan"
-                        if (scanning) onStop() else onScan()
-                    },
-                    enabled = title == "BLE",
-                    modifier = Modifier.height(32.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF24272E),
-                        contentColor = TextMain,
-                        disabledContainerColor = Color(0xFF24272E),
-                        disabledContentColor = TextMuted
-                    )
-                ) {
-                    Text(if (scanning) "Stop" else "Scan", fontSize = 11.sp)
+                if (title == "BLE") {
+                    Button(
+                        onClick = {
+                            scanTapFeedback = "Button works — starting scan"
+                            if (scanning) onStop() else onScan()
+                        },
+                        modifier = Modifier.height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF24272E),
+                            contentColor = TextMain
+                        )
+                    ) {
+                        Text(if (scanning) "Stop" else "Scan", fontSize = 11.sp)
+                    }
                 }
                 if (title == "BLE") {
                     if (connected) {
@@ -393,10 +392,15 @@ private fun ConnectionCard(
                             disabledContentColor = TextMuted
                         )
                     ) { Text("Connect", fontSize = 11.sp) }
+                    if (wifiConnected && !wifiIpAddress.isNullOrBlank()) {
+                        Text(
+                            "IP: $wifiIpAddress",
+                            color = Green,
+                            fontSize = 10.sp,
+                            maxLines = 1
+                        )
+                    }
                 }
-            }
-            if (title == "Wi-Fi" && wifiConnected && !wifiIpAddress.isNullOrBlank()) {
-                Text("IP: $wifiIpAddress", color = Green, fontSize = 8.sp, maxLines = 1)
             }
             val visibleError = if (title == "BLE") connectionError ?: error else wifiError
             if ((title == "BLE" && (scanTapFeedback.isNotEmpty() || visibleError != null)) ||
