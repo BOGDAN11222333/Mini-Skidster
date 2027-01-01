@@ -13,6 +13,36 @@ String CommandProcessor::processProvisioningCommand(const String& payload) {
   return processCommand(payload);
 }
 
+String CommandProcessor::processKeepAlive(const String& payload) {
+  String input = payload;
+  input.trim();
+  const int first = input.indexOf(',');
+  const int second = first < 0 ? -1 : input.indexOf(',', first + 1);
+  if (first < 0 || second < 0 || input.indexOf(',', second + 1) >= 0)
+    return "ERROR|INVALID_KEEPALIVE";
+
+  String fields[3] = {input.substring(0, first), input.substring(first + 1, second), input.substring(second + 1)};
+  const char* keys[3] = {"DRIVE", "ARM", "BUCKET"};
+  bool active[3] = {false, false, false};
+  for (int i = 0; i < 3; ++i) {
+    fields[i].trim();
+    const int equals = fields[i].indexOf('=');
+    if (equals <= 0) return "ERROR|INVALID_KEEPALIVE";
+    String key = fields[i].substring(0, equals);
+    String value = fields[i].substring(equals + 1);
+    key.trim(); value.trim();
+    if (key != keys[i] || (value != "0" && value != "1")) return "ERROR|INVALID_KEEPALIVE";
+    active[i] = value == "1";
+  }
+
+  // Apply release flags first, then renew timers for any controls still held.
+  if (!active[0]) processCommand("STOP");
+  if (!active[1]) processCommand("ARM_STOP");
+  if (!active[2]) processCommand("BUCKET_STOP");
+  if (active[0] || active[1] || active[2]) processCommand("HEARTBEAT");
+  return "KEEPALIVE_OK";
+}
+
 String CommandProcessor::processCommand(const String& payload) {
   String command = payload, data;
   command.trim();
