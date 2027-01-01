@@ -1,5 +1,6 @@
 package com.miniskidster.app.connection
 
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,8 +22,8 @@ import java.net.URL
 /**
  * HTTP transport for Mini-Skidster vehicle control.
  *
- * Movement commands are serialized with keepalive requests. Drive updates are
- * conflated so obsolete joystick positions cannot build up in a request queue.
+ * Keepalive requests take priority over queued movement requests. Drive and
+ * servo updates are conflated so obsolete commands cannot build up in queues.
  */
 class HttpVehicleController {
     data class State(
@@ -36,7 +37,7 @@ class HttpVehicleController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val requestMutex = Mutex()
     private val driveRequests = Channel<DriveRequest>(Channel.CONFLATED)
-    private val servoRequests = Channel<ServoRequest>(Channel.UNLIMITED)
+    private val servoRequests = Channel<ServoRequest>(Channel.CONFLATED)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
@@ -44,6 +45,7 @@ class HttpVehicleController {
     @Volatile private var driveActive = false
     @Volatile private var armActive = false
     @Volatile private var bucketActive = false
+    @Volatile private var keepAlivePending = false
     @Volatile private var generation = 0L
     private var keepAliveJob: Job? = null
     private var driveWorkerJob: Job? = null
@@ -61,9 +63,7 @@ class HttpVehicleController {
                 } else {
                     "<DRIVE:${request.left},${request.right}>"
                 }
-                val success = requestMutex.withLock {
-                    post(host, "/command", frame).first
-                }
+                val success = postMovementWhenKeepaliveIdle(host, "/command", frame)
                 if (success && request.generation == generation) {
                     lastDriveRequest = DriveRequest(request.left, request.right, request.generation)
                     driveActive = request.left != 0 || request.right != 0
@@ -75,9 +75,7 @@ class HttpVehicleController {
             for (request in servoRequests) {
                 val host = baseUrl ?: continue
                 if (request.generation != generation) continue
-                val success = requestMutex.withLock {
-                    post(host, "/command", request.frame).first
-                }
+                val success = postMovementWhenKeepaliveIdle(host, "/command", request.frame)
                 if (success && request.generation == generation) {
                     _state.value = _state.value.copy(error = null)
                 } else if (request.generation == generation) {
@@ -99,20 +97,47 @@ class HttpVehicleController {
         driveActive = false
         armActive = false
         bucketActive = false
+        keepAlivePending = false
         lastDriveRequest = null
         _state.value = State()
 
         keepAliveJob = scope.launch {
+            var previousCycleStartedAt = 0L
             while (isActive) {
-                val startedAt = System.nanoTime()
-                val host = baseUrl ?: break
-                val success = requestMutex.withLock {
-                    post(
-                        host,
-                        "/keepalive",
-                        "DRIVE=${if (driveActive) 1 else 0},ARM=${if (armActive) 1 else 0},BUCKET=${if (bucketActive) 1 else 0}"
-                    ).first
+                val cycleStartedAt = System.nanoTime()
+                val cycleIntervalMs = if (previousCycleStartedAt == 0L) {
+                    0L
+                } else {
+                    (cycleStartedAt - previousCycleStartedAt) / 1_000_000L
                 }
+                previousCycleStartedAt = cycleStartedAt
+
+                val host = baseUrl ?: break
+                var mutexWaitMs = 0L
+                var httpDurationMs = 0L
+                keepAlivePending = true
+                val success = try {
+                    requestMutex.withLock {
+                        val lockAcquiredAt = System.nanoTime()
+                        mutexWaitMs = (lockAcquiredAt - cycleStartedAt) / 1_000_000L
+                        val result = post(
+                            host,
+                            "/keepalive",
+                            "DRIVE=${if (driveActive) 1 else 0},ARM=${if (armActive) 1 else 0},BUCKET=${if (bucketActive) 1 else 0}"
+                        )
+                        httpDurationMs = (System.nanoTime() - lockAcquiredAt) / 1_000_000L
+                        result.first
+                    }
+                } finally {
+                    keepAlivePending = false
+                }
+
+                val cycleDurationMs = (System.nanoTime() - cycleStartedAt) / 1_000_000L
+                Log.d(
+                    TAG,
+                    "keepalive success=$success intervalMs=$cycleIntervalMs mutexWaitMs=$mutexWaitMs httpMs=$httpDurationMs cycleMs=$cycleDurationMs"
+                )
+
                 if (success) {
                     _state.value = _state.value.copy(connected = true, error = null)
                 } else {
@@ -121,8 +146,8 @@ class HttpVehicleController {
                         error = "HTTP keepalive failed; check the Wi-Fi connection"
                     )
                 }
-                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-                delay((KEEPALIVE_INTERVAL_MS - elapsedMs).coerceAtLeast(0L))
+
+                delay((KEEPALIVE_INTERVAL_MS - cycleDurationMs).coerceAtLeast(0L))
             }
         }
     }
@@ -170,6 +195,7 @@ class HttpVehicleController {
         driveActive = false
         armActive = false
         bucketActive = false
+        keepAlivePending = false
         lastDriveRequest = null
         _state.value = State()
     }
@@ -181,6 +207,28 @@ class HttpVehicleController {
         driveRequests.close()
         servoRequests.close()
         scope.coroutineContext[Job]?.cancel()
+    }
+
+    /**
+     * Waits while a keepalive is pending, then rechecks after acquiring the
+     * mutex so a movement request cannot jump ahead of a waiting keepalive.
+     */
+    private suspend fun postMovementWhenKeepaliveIdle(
+        host: String,
+        path: String,
+        body: String
+    ): Boolean {
+        while (true) {
+            while (keepAlivePending) delay(MOVEMENT_RETRY_DELAY_MS)
+            val result = requestMutex.withLock {
+                if (keepAlivePending) {
+                    null
+                } else {
+                    post(host, path, body).first
+                }
+            }
+            if (result != null) return result
+        }
     }
 
     private suspend fun post(host: String, path: String, body: String): Pair<Boolean, String?> =
@@ -212,7 +260,9 @@ class HttpVehicleController {
         }
 
     companion object {
+        private const val TAG = "MiniSkidsterHTTP"
         private const val KEEPALIVE_INTERVAL_MS = 200L
+        private const val MOVEMENT_RETRY_DELAY_MS = 5L
         private const val REQUEST_TIMEOUT_MS = 300
     }
 }
