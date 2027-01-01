@@ -677,7 +677,7 @@ private fun Joystick(
                     detectDragGestures(
                         onDragStart = { position ->
                             val center = Offset(size.width / 2f, size.height / 2f)
-                            val maxTravel = size.minDimension / 2f - knobRadiusPx
+                            val maxTravel = minOf(size.width, size.height) / 2f - knobRadiusPx
                             val dx = position.x - center.x
                             val dy = position.y - center.y
                             val distance = kotlin.math.sqrt(dx * dx + dy * dy)
@@ -687,7 +687,7 @@ private fun Joystick(
                         },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            val maxTravel = size.minDimension / 2f - knobRadiusPx
+                            val maxTravel = minOf(size.width, size.height) / 2f - knobRadiusPx
                             val candidate = stickOffset + dragAmount
                             val distance = kotlin.math.sqrt(candidate.x * candidate.x + candidate.y * candidate.y)
                             val scale = if (distance > maxTravel) maxTravel / distance else 1f
