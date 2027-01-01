@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.21-esp32c3-android-keepalive"
+#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.22-esp32c3-arm-config"
 #define MINISKIDSTER_BOARD_NAME "ESP32-C3 Super Mini"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 
@@ -36,7 +36,13 @@ constexpr uint16_t SERVO_MOVE_INTERVAL_MS = 20;
 constexpr uint16_t SERVO_COMMAND_TIMEOUT_MS = 600;
 constexpr uint16_t DRIVE_COMMAND_TIMEOUT_MS = 600;
 
-// Provisional limits pending loaded mechanical travel calibration.
+// Arm reference and provisional mechanical travel limits.
+// These are servo command angles; confirm the physical travel before operation.
+constexpr uint8_t ARM_ELECTRICAL_ZERO_DEG = 90;
+constexpr uint8_t ARM_UPPER_LIMIT_DEG = 125;
+constexpr uint8_t ARM_LOWER_LIMIT_DEG = 40;
+
+// Provisional bucket limits pending mechanical travel calibration.
 constexpr uint8_t SERVO_MIN_ANGLE_DEG = 20;
 constexpr uint8_t SERVO_MAX_ANGLE_DEG = 160;
 }  // namespace MiniSkidsterConfig
