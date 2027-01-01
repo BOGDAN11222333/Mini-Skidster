@@ -31,18 +31,23 @@ class HttpVehicleController {
     )
 
     private data class DriveRequest(val left: Int, val right: Int, val generation: Long)
+    private data class ServoRequest(val frame: String, val generation: Long)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val requestMutex = Mutex()
     private val driveRequests = Channel<DriveRequest>(Channel.CONFLATED)
+    private val servoRequests = Channel<ServoRequest>(Channel.UNLIMITED)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
     @Volatile private var baseUrl: String? = null
     @Volatile private var driveActive = false
+    @Volatile private var armActive = false
+    @Volatile private var bucketActive = false
     @Volatile private var generation = 0L
     private var keepAliveJob: Job? = null
     private var driveWorkerJob: Job? = null
+    private var servoWorkerJob: Job? = null
     private var lastDriveRequest: DriveRequest? = null
 
     init {
@@ -66,6 +71,20 @@ class HttpVehicleController {
                 }
             }
         }
+        servoWorkerJob = scope.launch {
+            for (request in servoRequests) {
+                val host = baseUrl ?: continue
+                if (request.generation != generation) continue
+                val success = requestMutex.withLock {
+                    post(host, "/command", request.frame).first
+                }
+                if (success && request.generation == generation) {
+                    _state.value = _state.value.copy(error = null)
+                } else if (request.generation == generation) {
+                    _state.value = _state.value.copy(error = "Servo command failed; check the Wi-Fi connection")
+                }
+            }
+        }
     }
 
     fun start(ipAddress: String) {
@@ -78,6 +97,8 @@ class HttpVehicleController {
         generation++
         baseUrl = newBaseUrl
         driveActive = false
+        armActive = false
+        bucketActive = false
         lastDriveRequest = null
         _state.value = State()
 
@@ -89,7 +110,7 @@ class HttpVehicleController {
                     post(
                         host,
                         "/keepalive",
-                        "DRIVE=${if (driveActive) 1 else 0},ARM=0,BUCKET=0"
+                        "DRIVE=${if (driveActive) 1 else 0},ARM=${if (armActive) 1 else 0},BUCKET=${if (bucketActive) 1 else 0}"
                     ).first
                 }
                 if (success) {
@@ -117,12 +138,38 @@ class HttpVehicleController {
         if (baseUrl != null) driveRequests.trySend(DriveRequest(0, 0, generation))
     }
 
+    fun moveArm(up: Boolean) {
+        if (baseUrl == null) return
+        armActive = true
+        servoRequests.trySend(ServoRequest("<ARM_MOVE:${if (up) "UP" else "DOWN"}>", generation))
+    }
+
+    fun stopArm() {
+        if (baseUrl == null) return
+        armActive = false
+        servoRequests.trySend(ServoRequest("<ARM_STOP>", generation))
+    }
+
+    fun moveBucket(up: Boolean) {
+        if (baseUrl == null) return
+        bucketActive = true
+        servoRequests.trySend(ServoRequest("<BUCKET_MOVE:${if (up) "UP" else "DOWN"}>", generation))
+    }
+
+    fun stopBucket() {
+        if (baseUrl == null) return
+        bucketActive = false
+        servoRequests.trySend(ServoRequest("<BUCKET_STOP>", generation))
+    }
+
     fun stop() {
         keepAliveJob?.cancel()
         keepAliveJob = null
         generation++
         baseUrl = null
         driveActive = false
+        armActive = false
+        bucketActive = false
         lastDriveRequest = null
         _state.value = State()
     }
@@ -130,7 +177,9 @@ class HttpVehicleController {
     fun close() {
         stop()
         driveWorkerJob?.cancel()
+        servoWorkerJob?.cancel()
         driveRequests.close()
+        servoRequests.close()
         scope.coroutineContext[Job]?.cancel()
     }
 
