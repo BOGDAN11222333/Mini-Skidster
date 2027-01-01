@@ -1,10 +1,16 @@
 package com.miniskidster.app
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +27,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,6 +49,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.miniskidster.app.connection.BleDeviceScanner
+import com.miniskidster.app.connection.BleDiscoveredDevice
 import com.miniskidster.app.ui.theme.MiniSkidsterTheme
 
 private val Background = Color(0xFF0C0D10)
@@ -55,7 +69,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             MiniSkidsterTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Background) {
-                    ControllerLayout()
+                    val scanner = remember { BleDeviceScanner(applicationContext) }
+                    ControllerLayout(scanner)
                 }
             }
         }
@@ -63,7 +78,17 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ControllerLayout() {
+private fun ControllerLayout(scanner: BleDeviceScanner) {
+    val scanState by scanner.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) scanner.startScan() else scanner.reportPermissionDenied()
+    }
+    fun requestScan() {
+        val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        val missing = required.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) scanner.startScan() else permissionLauncher.launch(missing.toTypedArray())
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -75,13 +100,13 @@ private fun ControllerLayout() {
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        TopBar()
+        TopBar(scanState, { requestScan() }, { scanner.stopScan() }, { scanner.selectDevice(it) })
         MainChassis(modifier = Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun TopBar() {
+private fun TopBar(scanState: BleDeviceScanner.State, onScan: () -> Unit, onStop: () -> Unit, onSelect: (BleDiscoveredDevice) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -90,8 +115,15 @@ private fun TopBar() {
     ) {
         ConnectionCard(
             title = "BLE",
-            status = "Disconnected",
+            status = scanState.statusText,
             connected = false,
+            devices = scanState.devices,
+            selectedDevice = scanState.selectedDevice,
+            scanning = scanState.isScanning,
+            error = scanState.error,
+            onScan = onScan,
+            onStop = onStop,
+            onSelect = onSelect,
             modifier = Modifier.weight(1.25f)
         )
         GeneralInfoCard(modifier = Modifier.weight(1f))
@@ -115,8 +147,16 @@ private fun ConnectionCard(
     title: String,
     status: String,
     connected: Boolean,
+    devices: List<BleDiscoveredDevice> = emptyList(),
+    selectedDevice: BleDiscoveredDevice? = null,
+    scanning: Boolean = false,
+    error: String? = null,
+    onScan: () -> Unit = {},
+    onStop: () -> Unit = {},
+    onSelect: (BleDiscoveredDevice) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var expanded by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .fillMaxHeight()
@@ -143,11 +183,17 @@ private fun ConnectionCard(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FakeSelect(if (title == "BLE") "Select Device" else "Select Wi-Fi")
+            Box {
+                FakeSelect(if (title != "BLE") "Select Wi-Fi" else selectedDevice?.let { it.name + " (" + it.rssi + " dBm)" } ?: if (devices.isEmpty()) "Select Device" else "Select MiniSkidster", Modifier.clickable(enabled = title == "BLE" && devices.isNotEmpty()) { expanded = true })
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    devices.forEach { device -> DropdownMenuItem(text = { Text(device.name + " • " + device.rssi + " dBm") }, onClick = { onSelect(device); expanded = false }) }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                FakeButton("Scan", enabled = false)
+                FakeButton(if (scanning) "Stop" else "Scan", enabled = title == "BLE", modifier = Modifier.clickable(enabled = title == "BLE") { if (scanning) onStop() else onScan() })
                 FakeButton("Connect", enabled = false, primary = true)
             }
+            if (error != null && title == "BLE") Text(error, color = Color(0xFFFF7777), fontSize = 8.sp, maxLines = 1)
         }
     }
 }
@@ -180,9 +226,9 @@ private fun GeneralInfoCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FakeSelect(text: String) {
+private fun FakeSelect(text: String, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(28.dp)
             .background(Color(0xFF101216), RoundedCornerShape(6.dp))
@@ -195,9 +241,9 @@ private fun FakeSelect(text: String) {
 }
 
 @Composable
-private fun FakeButton(text: String, enabled: Boolean, primary: Boolean = false) {
+private fun FakeButton(text: String, enabled: Boolean, primary: Boolean = false, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .height(28.dp)
             .background(
                 if (primary) Color(0xFF1B2D20) else Color(0xFF24272E),
@@ -501,7 +547,7 @@ private fun FakeSlider(label: String, enabled: Boolean) {
 private fun ControllerPreview() {
     MiniSkidsterTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Background) {
-            ControllerLayout()
+            ControllerLayout(BleDeviceScanner(androidx.compose.ui.platform.LocalContext.current))
         }
     }
 }
