@@ -23,12 +23,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -157,6 +160,7 @@ private fun ConnectionCard(
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var scanTapFeedback by remember { mutableStateOf("") }
     Row(
         modifier = modifier
             .fillMaxHeight()
@@ -190,10 +194,33 @@ private fun ConnectionCard(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                FakeButton(if (scanning) "Stop" else "Scan", enabled = title == "BLE", modifier = Modifier.clickable(enabled = title == "BLE") { if (scanning) onStop() else onScan() })
+                Button(
+                    onClick = {
+                        scanTapFeedback = "Button works — starting scan"
+                        if (scanning) onStop() else onScan()
+                    },
+                    enabled = title == "BLE",
+                    modifier = Modifier.height(32.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF24272E),
+                        contentColor = TextMain,
+                        disabledContainerColor = Color(0xFF24272E),
+                        disabledContentColor = TextMuted
+                    )
+                ) {
+                    Text(if (scanning) "Stop" else "Scan", fontSize = 11.sp)
+                }
                 FakeButton("Connect", enabled = false, primary = true)
             }
-            if (error != null && title == "BLE") Text(error, color = Color(0xFFFF7777), fontSize = 8.sp, maxLines = 1)
+            if (title == "BLE" && (scanTapFeedback.isNotEmpty() || error != null)) {
+                Text(
+                    scanTapFeedback.ifEmpty { error.orEmpty() },
+                    color = if (scanTapFeedback.isNotEmpty()) Green else Color(0xFFFF7777),
+                    fontSize = 8.sp,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
