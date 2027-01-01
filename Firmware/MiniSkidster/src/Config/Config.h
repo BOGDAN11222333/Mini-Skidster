@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.23-esp32c3-arm-limits"
+#define MINISKIDSTER_FIRMWARE_VERSION "1.0.0-dev.24-esp32c3-arm-reversed"
 #define MINISKIDSTER_BOARD_NAME "ESP32-C3 Super Mini"
 #define MINISKIDSTER_SERIAL_BAUD 115200
 
