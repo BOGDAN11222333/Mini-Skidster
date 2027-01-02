@@ -13,5 +13,8 @@ public:
 private:
   WiFiManager* wifiManager_ = nullptr;
   VehicleControl vehicleControl_;
+  bool keepAliveDriveActive_ = false;
+  bool keepAliveArmActive_ = false;
+  bool keepAliveBucketActive_ = false;
   bool parseInteger(const String& text, int& value) const;
 };
