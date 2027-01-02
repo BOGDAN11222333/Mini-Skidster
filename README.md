@@ -36,13 +36,31 @@ Firmware source: `Firmware/MiniSkidster/`
 - Arduino IDE 2.x
 - ESP32 Arduino Core 3.x
 - Board selection: **ESP32C3 Dev Module**
-- Current firmware identifier: `1.0.0-dev.24-esp32c3-arm-reversed`
+- Current firmware identifier: `1.0.0-dev.25-esp32c3-arm-reversed`
 - BLE: device discovery and Wi-Fi provisioning
 - Wi-Fi: HTTP vehicle control and keepalive
 - DRV8833 PWM: 20 kHz, 8-bit
 - Servo PWM: 50 Hz
 
-The arm servo logical direction has been reversed in firmware while preserving its configured logical travel limits. The latest arm-direction change still requires a physical confirmation test; see the firmware README for safe test guidance.
+### Current servo calibration — mechanical setup specific
+
+The following values reflect the **current Mini-Skidster mechanical assembly only**. They are not generic limits for the servos and must be recalibrated if the linkage, mounting, geometry or servo installation changes.
+
+| Servo | Parameter | Configured value |
+|---|---|---:|
+| Arm | Logical electrical zero / reference | 90° |
+| Arm | Lower logical travel limit | 50° |
+| Arm | Upper logical travel limit | 125° |
+| Bucket | Lower travel limit | 15° |
+| Bucket | Upper travel limit | 156° |
+
+**Arm direction:** the arm's logical direction is reversed in firmware. Logical arm angles are mirrored around the 90° reference before being sent to the servo. Therefore, the configured logical range of 50–125° maps to servo output angles of 130–55°.
+
+**Bucket direction:** unchanged; its commanded angle is used directly as the servo output angle.
+
+These are software command-angle limits, not measured physical feedback. The firmware does not read the actual servo shaft position. Check that the mechanism moves freely and does not press against a hard stop throughout the configured range. Recheck the limits after any mechanical adjustment.
+
+The arm servo logical direction has been reversed in firmware. The current angle limits are recorded above for the present mechanical setup.
 
 See [Firmware documentation](Firmware/MiniSkidster/README.md) for the API, control behavior, wiring notes and staged test procedure.
 
@@ -79,7 +97,7 @@ MIT App Inventor projects on older branches are historical references; the nativ
 - Native Android app: user-tested on a physical Android tablet; retained as the official app.
 - ESP32-C3 BLE discovery and Wi-Fi provisioning: user-tested.
 - Android-to-ESP32-C3 Wi-Fi control connection: user-tested.
-- C3 arm servo direction reversal: implemented in firmware; physical confirmation is still pending.
+- Arm and bucket angle limits: updated in firmware for the current mechanical setup; values are documented above.
 - Firmware build and final end-to-end hardware validation of this exact milestone: pending.
 - Unexpected motor activation during startup/first servo initialization: **unresolved; investigate before further powered operation.**
 
