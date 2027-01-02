@@ -1,5 +1,19 @@
 # MINI SKIDSTER
 
+## LAST FULLY WORKING VERSION — COMPLETE VEHICLE CONTROL BASELINE
+
+This repository's current `main` baseline is marked as the **last fully working Mini-Skidster version** for the current hardware and mechanical setup.
+
+| Function | Status in this baseline |
+|---|---|
+| 1. DRIVE — left/right track control | Working |
+| 2. ARM SERVO — arm movement | Working |
+| 3. BUCKET SERVO — bucket movement | Working |
+
+This baseline includes the matching native Android application and ESP32-C3 firmware. The current arm and bucket angle settings are specific to the present mechanical assembly; they are not universal servo limits.
+
+This is a functional-baseline marker, not a claim that the previously documented startup motor-activation safety concern has been investigated and eliminated. See the safety warning below and retain the stated precautions.
+
 ## Project milestone
 
 **Official hardware target:** ESP32-C3 Super Mini  
