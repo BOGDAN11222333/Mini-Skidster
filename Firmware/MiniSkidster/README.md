@@ -8,7 +8,7 @@ This is the official firmware baseline for the **ESP32-C3 Super Mini**. The matc
 - ESP32 Arduino Core 3.x
 - Board selection: **ESP32C3 Dev Module**
 - Serial Monitor: 115200 baud
-- Firmware version: `1.0.0-dev.24-esp32c3-arm-reversed`
+- Firmware version: `1.0.0-dev.25-esp32c3-arm-reversed`
 
 ### GPIO mapping
 
@@ -24,6 +24,37 @@ This is the official firmware baseline for the **ESP32-C3 Super Mini**. The matc
 Motor PWM is 20 kHz / 8-bit. Servo PWM is 50 Hz / 14-bit, using the configured 500–2400 µs pulse range. The four motor pins use ESP32 Arduino Core 3.x pin-based LEDC calls.
 
 Power the ESP32-C3 and servos from suitable regulated supplies and the motors through the DRV8833 and motor supply. Join all grounds. Never power motors or servos from ESP32 GPIO pins. Verify the pin labels against the actual board before wiring.
+
+## Current servo calibration — specific to this mechanical setup
+
+The values below describe the **current Mini-Skidster mechanical assembly only**. They are not universal servo limits. Recalibrate them if the servo mounting, linkage, geometry or mechanical assembly changes.
+
+| Servo | Parameter | Configured value |
+|---|---|---:|
+| Arm | Logical electrical zero / reference | 90° |
+| Arm | Lower logical travel limit | 50° |
+| Arm | Upper logical travel limit | 125° |
+| Bucket | Lower travel limit | 15° |
+| Bucket | Upper travel limit | 156° |
+
+### Arm direction and angle mapping
+
+The arm logical direction is reversed in `src/Vehicle/ServoControl.cpp`. Logical arm angles are mirrored around the 90° electrical reference before being sent to the servo:
+
+`servo output angle = 180° − logical arm angle`
+
+For the current limits, logical 50–125° maps to servo output 130–55°. The Android app continues to use logical arm angles; the firmware performs the reversal.
+
+### Bucket direction and limits
+
+The bucket direction is unchanged. Its commanded angle is used directly as the servo output angle. Incremental UP/DOWN movement is constrained by the configured 15–156° limits.
+
+### Calibration and safety notes
+
+- These values are software command angles, not measured physical feedback. The firmware does not read the actual servo shaft position.
+- Confirm that the mechanism moves freely throughout the configured range and does not press against a hard mechanical stop.
+- Use short movements during checks. Stop immediately if a servo or linkage binds, strains, or contacts an obstruction.
+- Recheck calibration after any mechanical adjustment.
 
 ## Communication architecture
 
@@ -86,12 +117,6 @@ Accepts bounded diagnostic text from the app. It does not execute commands.
 
 Do not rely on the app alone as a safety mechanism. Keep the vehicle raised and restrained during initial tests, and keep hands clear of tracks, gears, arm and bucket.
 
-## Arm servo direction and travel
-
-The arm logical direction is reversed in `src/Vehicle/ServoControl.cpp`. Logical angles are mirrored around the configured electrical zero of 90 degrees, and the configured logical travel limits (40–125 degrees) are mirrored to the servo output. The bucket direction is unchanged.
-
-**Validation note:** the reversal is present in firmware version `1.0.0-dev.24-esp32c3-arm-reversed`, but the physical direction and full travel must be confirmed on the actual vehicle before normal operation. Start with the arm linkage unloaded and verify both directions in short movements. Stop immediately if the servo approaches a mechanical obstruction.
-
 ## Recommended staged test
 
 1. Select **ESP32C3 Dev Module** and compile the firmware.
@@ -99,7 +124,7 @@ The arm logical direction is reversed in `src/Vehicle/ServoControl.cpp`. Logical
 3. Confirm BLE discovery, Wi-Fi scan and provisioning from the Android app.
 4. Confirm Wi-Fi connection, `<PING>` / `PONG`, and `GET /status`.
 5. With the vehicle safely raised, test each track at low speed and confirm STOP behavior.
-6. With the arm linkage unloaded, verify the reversed arm direction and configured travel limits using short press-and-hold commands.
+6. With the arm linkage unloaded, verify the reversed arm direction and current mechanical travel limits using short press-and-hold commands.
 7. Test bucket movement, release behavior, keepalive and the 600 ms command timeouts.
 8. Only after these checks, reconnect the mechanism and test the complete vehicle under close supervision.
 
