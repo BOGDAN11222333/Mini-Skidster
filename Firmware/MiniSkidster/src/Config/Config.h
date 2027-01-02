@@ -40,9 +40,9 @@ constexpr uint16_t DRIVE_COMMAND_TIMEOUT_MS = 600;
 // These are servo command angles; confirm the physical travel before operation.
 constexpr uint8_t ARM_ELECTRICAL_ZERO_DEG = 90;
 constexpr uint8_t ARM_UPPER_LIMIT_DEG = 125;
-constexpr uint8_t ARM_LOWER_LIMIT_DEG = 40;
+constexpr uint8_t ARM_LOWER_LIMIT_DEG = 50;
 
 // Provisional bucket limits pending mechanical travel calibration.
-constexpr uint8_t SERVO_MIN_ANGLE_DEG = 20;
-constexpr uint8_t SERVO_MAX_ANGLE_DEG = 160;
+constexpr uint8_t SERVO_MIN_ANGLE_DEG = 15;
+constexpr uint8_t SERVO_MAX_ANGLE_DEG = 156;
 }  // namespace MiniSkidsterConfig
