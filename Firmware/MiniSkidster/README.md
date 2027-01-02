@@ -2,6 +2,20 @@
 
 This is the official firmware baseline for the **ESP32-C3 Super Mini**. The matching official mobile controller is the native Android application in the repository's `Android App/` directory.
 
+## LAST FULLY WORKING VERSION — ESP32-C3 CONTROL BASELINE
+
+This firmware is part of the last fully working Mini-Skidster baseline for the current hardware and mechanical setup.
+
+| Function | Status in this baseline |
+|---|---|
+| 1. DRIVE — left/right track control | Working |
+| 2. ARM SERVO — arm movement | Working |
+| 3. BUCKET SERVO — bucket movement | Working |
+
+The matching Android application is documented in [Android App README](../../Android%20App/README.md). Servo angle settings below are specific to the current mechanical assembly.
+
+This functional-baseline marker does not mean the separately documented startup motor-activation safety concern has been resolved. Keep the safety precautions in the repository README and test procedure.
+
 ## Build target
 
 - Arduino IDE 2.x
