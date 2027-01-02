@@ -35,10 +35,16 @@ String CommandProcessor::processKeepAlive(const String& payload) {
     active[i] = value == "1";
   }
 
-  // Apply release flags first, then renew timers for any controls still held.
-  if (!active[0]) processCommand("STOP");
-  if (!active[1]) processCommand("ARM_STOP");
-  if (!active[2]) processCommand("BUCKET_STOP");
+  // Stop each control only on an active-to-inactive transition.
+  if (!active[0] && keepAliveDriveActive_) processCommand("STOP");
+  if (!active[1] && keepAliveArmActive_) processCommand("ARM_STOP");
+  if (!active[2] && keepAliveBucketActive_) processCommand("BUCKET_STOP");
+
+  keepAliveDriveActive_ = active[0];
+  keepAliveArmActive_ = active[1];
+  keepAliveBucketActive_ = active[2];
+
+  // Renew safety timeouts while at least one control is held.
   if (active[0] || active[1] || active[2]) processCommand("HEARTBEAT");
   return "KEEPALIVE_OK";
 }
